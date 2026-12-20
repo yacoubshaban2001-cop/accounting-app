@@ -57,7 +57,7 @@ let VAT=.15;const TY={asset:"أصول",liability:"خصوم",equity:"حقوق م�
 const DEF=[["1010","الصندوق","asset"],["1020","البنك","asset"],["1100","العملاء","asset"],["1200","المخزون","asset"],["1500","الأصول الثابتة","asset"],
 ["2010","الموردون","liability"],["2100","ضريبة القيمة المضافة","liability"],["2200","قروض","liability"],["3010","رأس المال","equity"],["3100","أرباح مرحّلة","equity"],
 ["4010","إيرادات المبيعات","revenue"],["4100","إيرادات أخرى","revenue"],["5010","تكلفة البضاعة المباعة","expense"],["5100","رواتب وأجور","expense"],["5200","إيجارات","expense"],["5300","مصروفات عامة","expense"]].map(([code,name,type])=>({code,name,type}));
-const base=()=>({accounts:DEF,entries:[],products:[],parties:[],invoices:[],emps:[],payroll:[],pays:[],seq:{sale:0,buy:0},set:{name:"",vatno:"",addr:"",phone:"",vat:15,low:5,leave:21},log:[],att:[],leaves:[],adv:[]});
+const base=()=>({accounts:DEF,entries:[],products:[],parties:[],invoices:[],emps:[],payroll:[],pays:[],seq:{sale:0,buy:0},set:{name:"",vatno:"",addr:"",phone:"",vat:15,low:5,leave:21},log:[],att:[],leaves:[],adv:[],quotes:[]});
 let S=base(),view="dash",rep="tb",LA="1010",D=[{}],draft=[{},{}],C=[],t;
 const $=s=>document.querySelector(s),g=i=>$("#"+i).value.trim(),esc=s=>String(s??"").replace(/[&<>"']/g,c=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]));
 const f=n=>(+n||0).toLocaleString("en-US",{minimumFractionDigits:2,maximumFractionDigits:2}),r2=x=>Math.round(x*100)/100,today=()=>new Date().toISOString().slice(0,10),nid=()=>Date.now().toString(36)+Math.random().toString(36).slice(2,5);
@@ -67,8 +67,8 @@ const SL=()=>S.invoices.filter(v=>v.type==="sale"),BU=()=>S.invoices.filter(v=>v
 const pbal=p=>S.invoices.filter(v=>v.party===p.id&&v.pay==="credit").reduce((s,v)=>s+(v.type==="sret"||v.type==="pret"?-v.tot:v.tot),0)-S.pays.filter(x=>x.party===p.id).reduce((s,x)=>s+x.amt,0);
 
 let CID="local",ROLE="owner",LAST={},PT="",RT=null,EM="محلي";
-const SMALL=["accounts","products","parties","emps","payroll","pays","seq","set","leaves","adv"],BIG=["entries","invoices","log","att"],CH=400,RL={owner:"مدير",acct:"محاسب",cash:"كاشير"};
-const ALLOW={owner:null,acct:["dash","pos","sales","buys","stock","parties","hr","accounts","journal","returns","vouchers","attend","hrx","reports"],cash:["pos","sales","stock"]};
+const SMALL=["accounts","products","parties","emps","payroll","pays","seq","set","leaves","adv","quotes"],BIG=["entries","invoices","log","att"],CH=400,RL={owner:"مدير",acct:"محاسب",cash:"كاشير"};
+const ALLOW={owner:null,acct:["dash","pos","sales","buys","stock","parties","hr","accounts","journal","returns","vouchers","attend","hrx","quotes","reports"],cash:["pos","sales","stock"]};
 const pack=s=>{const m={};SMALL.forEach(k=>m[k]=JSON.stringify({v:s[k]}));BIG.forEach(k=>{const a=s[k]||[];for(let i=0;i*CH<Math.max(a.length,1);i++)m[k+"~"+i]=JSON.stringify({v:a.slice(i*CH,(i+1)*CH)})});return m};
 async function who(u){const r=fb.doc(db,"userCo",u.uid),em=u.email.toLowerCase();let s=await fb.getDoc(r);
  if(!s.exists()){const i=await fb.getDoc(fb.doc(db,"invites",em));
@@ -163,6 +163,9 @@ accounts(){return `<h2>دليل الحسابات</h2><div class="card"><div clas
  T(["الرقم","الاسم","النوع","الرصيد",""],bal().sort((a,b)=>a.code.localeCompare(b.code)).map(a=>[esc(a.code),esc(a.name),TY[a.type],f(a.b),`<button class="x" onclick="A.delAcc('${esc(a.code)}')">حذف</button>`]))},
 journal(){return `<h2>قيود اليومية</h2><div class="card"><div class="row"><input id="jd" type="date" value="${today()}"><input id="jt" placeholder="البيان" style="flex:3"></div><div id="jl"></div><div class="row"><button onclick="A.addJ()">+ سطر</button><button class="p" id="jsv" onclick="A.saveJ()">حفظ القيد</button></div><div id="jm"></div></div>`+
  T(["التاريخ","البيان","المبلغ",""],S.entries.slice().reverse().map(e=>[e.date,esc(e.desc),f(e.lines.reduce((s,l)=>s+l.d,0)),e.ref?"<small>آلي</small>":`<button class="x" onclick="A.delJ('${e.id}')">حذف</button>`]))},
+quotes(){const ST={open:"مفتوح",converted:"حُوّل لفاتورة",rejected:"مرفوض"};
+ return `<h2>عروض الأسعار</h2><div class="card"><div class="row"><input id="id" type="date" value="${today()}"><input id="qv" type="date" title="صالح حتى" value="${new Date(Date.now()+14*864e5).toISOString().slice(0,10)}"><select id="ip"><option value="">اختر العميل</option>${S.parties.filter(p=>p.kind==="c").map(p=>`<option value="${p.id}">${esc(p.name)}</option>`).join("")}</select></div><div id="il"></div><div class="row"><button onclick="A.addL()">+ بند</button><button class="p" onclick="A.saveQ()">حفظ العرض</button></div><div id="it"></div></div>`+
+ T(["الرقم","التاريخ","صالح حتى","العميل","الإجمالي","الحالة",""],S.quotes.slice().reverse().map(q=>[q.no,q.date,q.valid,esc(pn(q.party)),f(q.tot),q.status==="open"&&q.valid<today()?"منتهي":ST[q.status],`<button onclick="A.prq('${q.id}')">طباعة</button>${q.status==="open"?`<button class="p" onclick="A.q2i('${q.id}')">تحويل لفاتورة</button><button onclick="A.rjQ('${q.id}')">رفض</button>`:""}<button class="x" onclick="A.delQ('${q.id}')">حذف</button>`]))},
 attend(){const d=today();return `<h2>الحضور والانصراف</h2>`+T(["الموظف","حضور اليوم","انصراف اليوم",""],S.emps.map(e=>{const r=S.att.find(a=>a.emp===e.id&&a.date===d);return[esc(e.name),r?r.in:"—",r?.out||"—",`<button onclick="A.cin('${e.id}')">حضور</button><button onclick="A.cout('${e.id}')">انصراف</button>`]}))+
  `<div class="card"><b>إدخال يدوي</b><div class="row"><select id="a1">${eo()}</select><input id="a2" type="date" value="${d}"><input id="a3" type="time"><input id="a4" type="time"><button class="p" onclick="A.manAtt()">حفظ</button></div></div>`+
  T(["التاريخ","الموظف","حضور","انصراف","الساعات"],S.att.slice(-60).reverse().map(a=>[a.date,esc(S.emps.find(e=>e.id===a.emp)?.name||""),a.in,a.out||"—",hrs(a)]))},
@@ -183,9 +186,9 @@ settings(){const s=S.set,i=(id,l,v,ty="text")=>`<label>${l}<input id="${id}" typ
  <div class="card"><b>النسخ الاحتياطي والتصدير</b><div class="row"><button onclick="A.exp()">تنزيل نسخة احتياطية</button><button onclick="A.expCsv()">تصدير الفواتير CSV</button><input type="file" accept=".json" onchange="A.imp(this)"></div><small>الاستعادة تستبدل كل البيانات الحالية.</small></div>`},
 reports(){return `<h2>التقارير</h2><div class="row"><select onchange="A.rp(this.value)">${Object.entries(RN).map(([k,v])=>`<option value="${k}" ${k===rep?"selected":""}>${v}</option>`).join("")}</select><button onclick="print()">طباعة / PDF</button><button onclick="A.xls()">تصدير Excel</button></div>`+R[rep]()}
 };
-const NAV={dash:"لوحة التحكم",pos:"نقطة البيع",sales:"المبيعات",buys:"المشتريات",returns:"المرتجعات",vouchers:"السندات",stock:"المنتجات والمخزون",parties:"العملاء والموردون",hr:"الموارد البشرية",attend:"الحضور",hrx:"الإجازات والسلف",accounts:"دليل الحسابات",journal:"القيود",reports:"التقارير",settings:"الإعدادات",audit:"سجل التعديلات"};
+const NAV={dash:"لوحة التحكم",pos:"نقطة البيع",sales:"المبيعات",quotes:"عروض الأسعار",buys:"المشتريات",returns:"المرتجعات",vouchers:"السندات",stock:"المنتجات والمخزون",parties:"العملاء والموردون",hr:"الموارد البشرية",attend:"الحضور",hrx:"الإجازات والسلف",accounts:"دليل الحسابات",journal:"القيود",reports:"التقارير",settings:"الإعدادات",audit:"سجل التعديلات"};
 function render(){$("header h1").textContent=document.title=S.set.name||"Couba ERP";const al=ALLOW[ROLE],ks=Object.keys(NAV).filter(k=>!al||al.includes(k));if(!ks.includes(view))view=ks[0];$("#nav").innerHTML=ks.map(k=>[k,NAV[k]]).map(([k,v])=>`<button class="${k===view?"on":""}" onclick="A.go('${k}')">${v}</button>`).join("");
- $("#main").innerHTML=VW[view]();if(view==="journal")lines();if(view==="sales"||view==="buys")ilines();if(view==="pos"){pg();cart()}if(view==="settings")team()}
+ $("#main").innerHTML=VW[view]();if(view==="journal")lines();if(view==="sales"||view==="buys"||view==="quotes")ilines();if(view==="pos"){pg();cart()}if(view==="settings")team()}
 let AM=today().slice(0,7);
 const eo=()=>S.emps.map(e=>`<option value="${e.id}">${esc(e.name)}</option>`).join(""),ensureAcc=(code,name,type)=>{if(!S.accounts.some(a=>a.code===code))S.accounts.push({code,name,type})};
 const tm=s=>{const[h,m]=s.split(":");return +h*60+ +m},hrs=a=>{if(!a.out)return"—";let d=tm(a.out)-tm(a.in);if(d<0)d+=1440;return(d/60).toFixed(1)};
@@ -233,7 +236,7 @@ runPay(){const m=g("mo");if(!m||!S.emps.length)return alert("اختر الشهر
  ensureAcc("1300","سلف الموظفين","asset");lg("صرف رواتب "+m);S.adv.forEach(a=>{if(a.month===m)a.done=true});
  S.payroll.push({id:nid(),month:m,total:net,gross,det});post(today(),"رواتب شهر "+m,"hr"+m,[["5100",dr,0],["1300",0,av],["1010",0,net]]);save();render()},
 addL(){D.push({});ilines()},rmL(i){D.splice(i,1);ilines()},
-setP(i,v){D[i].p=v;if(v){D[i].pr=view==="sales"?prod(v).price:prod(v).cost;D[i].q||=1}ilines()},setQ(i,k,v){D[i][k]=+v||0;itot()},
+setP(i,v){D[i].p=v;if(v){D[i].pr=view==="buys"?prod(v).cost:prod(v).price;D[i].q||=1}ilines()},setQ(i,k,v){D[i][k]=+v||0;itot()},
 saveInv(type){const sale=type==="sale",ls=D.filter(l=>l.p&&l.q>0&&l.pr>0).map(l=>({...l}));if(!ls.length)return alert("أضف بنداً صحيحاً واحداً على الأقل");
  const pay=g("iy"),party=g("ip");if(pay==="credit"&&!party)return alert("اختر الطرف للفاتورة الآجلة");
  const o=sale&&ls.find(l=>l.q>prod(l.p).qty);if(o)return alert("الكمية أكبر من المخزون: "+pname(o.p));
@@ -250,6 +253,16 @@ pay(){if(!C.length)return;const v=mkInv("sale",today(),"",g("pm"),C.map(c=>({p:c
 async login(){try{await fb.signInWithEmailAndPassword(auth,g("em"),g("pw"))}catch{$("#aerr").textContent="تعذّر الدخول: تحقق من البريد وكلمة المرور"}},
 async signup(){try{await fb.createUserWithEmailAndPassword(auth,g("em"),g("pw"))}catch(e){$("#aerr").textContent="تعذّر إنشاء الحساب: "+e.code}},
 out(){LOCAL?location.reload():fb.signOut(auth)},
+saveQ(){const ls=D.filter(l=>l.p&&l.q>0&&l.pr>0).map(l=>({...l}));if(!ls.length)return alert("أضف بنداً صحيحاً واحداً على الأقل");if(!g("ip"))return alert("اختر العميل");
+ const n=S.seq.q=(S.seq.q||0)+1,sub=r2(ls.reduce((s,l)=>s+l.q*l.pr,0)),vat=r2(sub*VAT);
+ S.quotes.push({id:nid(),no:"Q-"+String(n).padStart(4,"0"),date:g("id")||today(),valid:g("qv"),party:g("ip"),lines:ls,sub,vat,tot:r2(sub+vat),status:"open"});lg("عرض سعر Q-"+n);D=[{}];save();render()},
+q2i(id){const q=S.quotes.find(x=>x.id===id),bad=q.lines.find(l=>l.q>prod(l.p).qty);if(bad)return alert("الكمية أكبر من المخزون: "+pname(bad.p));
+ const m={1:"cash",2:"bank",3:"credit"}[(prompt("طريقة الدفع: 1 نقداً، 2 شبكة، 3 آجل","1")||"").trim()];if(!m)return;
+ const v=mkInv("sale",today(),q.party,m,q.lines.map(l=>({...l})));q.status="converted";q.inv=v.no;save();render();alert("أُنشئت الفاتورة "+v.no)},
+rjQ(id){S.quotes.find(x=>x.id===id).status="rejected";save();render()},
+delQ(id){if(confirm("حذف عرض السعر؟")){S.quotes=S.quotes.filter(x=>x.id!==id);save();render()}},
+prq(id){const q=S.quotes.find(x=>x.id===id),s=S.set,w=open("","_blank","width=500,height=700");if(!w)return alert("اسمح بالنوافذ المنبثقة للطباعة");
+ w.document.write(`<html dir="rtl"><body style="font:14px Tahoma;max-width:420px"><h3 style="text-align:center;margin:0">${esc(s.name)}</h3><p style="text-align:center;margin:0">${esc(s.addr)} ${esc(s.phone)}<br>الرقم الضريبي: ${esc(s.vatno)}</p><h4 style="text-align:center">عرض سعر ${q.no}</h4><p>التاريخ: ${q.date} — صالح حتى: ${q.valid}<br>العميل: ${esc(pn(q.party))}</p><table width="100%" border="1" style="border-collapse:collapse">${q.lines.map(l=>`<tr><td>${esc(pname(l.p))}</td><td>${l.q}</td><td>${f(l.pr)}</td><td>${f(l.q*l.pr)}</td></tr>`).join("")}</table><p>المجموع ${f(q.sub)}<br>الضريبة ${f(q.vat)}<br><b>الإجمالي ${f(q.tot)}</b></p><p>هذا العرض ليس فاتورة ضريبية.</p><script>print()<\/script></body></html>`);w.document.close()},
 cin(id){const d=today();if(S.att.some(a=>a.emp===id&&a.date===d))return alert("سُجّل حضور هذا الموظف اليوم");S.att.push({id:nid(),emp:id,date:d,in:new Date().toTimeString().slice(0,5)});save();render()},
 cout(id){const r=S.att.find(a=>a.emp===id&&a.date===today());if(!r)return alert("لم يُسجَّل حضور اليوم");if(r.out)return alert("سُجّل الانصراف مسبقاً");r.out=new Date().toTimeString().slice(0,5);save();render()},
 manAtt(){if(!g("a1")||!g("a2")||!g("a3"))return alert("أدخل الموظف والتاريخ ووقت الحضور");let r=S.att.find(a=>a.emp===g("a1")&&a.date===g("a2"));if(!r){r={id:nid(),emp:g("a1"),date:g("a2")};S.att.push(r)}r.in=g("a3");r.out=g("a4")||"";save();render()},
