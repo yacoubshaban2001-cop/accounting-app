@@ -1,0 +1,161 @@
+<!DOCTYPE html>
+<html lang="ar" dir="rtl">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>دفتر — نظام المحاسبة</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=IBM+Plex+Sans+Arabic:wght@400;500;700&display=swap" rel="stylesheet">
+<style>
+:root{--bg:#f3f5f2;--sf:#fff;--tx:#17231f;--mu:#5f6d67;--ln:#d9dfdb;--ac:#0f5c4a;--ac2:#e8f1ee;--bad:#b3261e;--ok:#1b7a3d}
+@media(prefers-color-scheme:dark){:root{--bg:#121a17;--sf:#1a2420;--tx:#e8efec;--mu:#97a69f;--ln:#2b3833;--ac:#4fc3a1;--ac2:#1f2f2a;--bad:#ff8a80;--ok:#6fdc8c}}
+*{box-sizing:border-box}
+body{margin:0;font-family:'IBM Plex Sans Arabic',Tahoma,sans-serif;background:var(--bg);color:var(--tx);line-height:1.6}
+header{display:flex;align-items:center;justify-content:space-between;padding:12px 20px;background:var(--ac);color:#fff;gap:12px;flex-wrap:wrap}
+header h1{font-size:20px;margin:0}
+header button{background:transparent;border:1px solid #fff8;color:#fff}
+nav{display:flex;gap:4px;padding:8px 16px;background:var(--sf);border-bottom:1px solid var(--ln);overflow-x:auto}
+nav button{border:0;background:none;padding:8px 14px;border-radius:6px;color:var(--mu);font:inherit;cursor:pointer;white-space:nowrap}
+nav button.on{background:var(--ac2);color:var(--ac);font-weight:700}
+main{max-width:1000px;margin:0 auto;padding:20px 16px 60px}
+h2{font-size:18px;margin:0 0 14px}
+.card{background:var(--sf);border:1px solid var(--ln);border-radius:8px;padding:16px;margin-bottom:16px}
+.grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(150px,1fr));gap:12px;margin-bottom:16px}
+.k{background:var(--sf);border:1px solid var(--ln);border-radius:8px;padding:12px}
+.k small{color:var(--mu);display:block}.k b{font-size:20px}
+.net{background:var(--ac);color:#fff}.net small{color:#fffc}
+table{width:100%;border-collapse:collapse;font-size:14px}
+th,td{padding:8px;border-bottom:1px solid var(--ln);text-align:right}
+th{color:var(--mu);font-weight:500}td.n,th.n{text-align:left;font-variant-numeric:tabular-nums}
+tfoot td{font-weight:700;border-top:2px solid var(--tx)}
+input,select,button{font:inherit;padding:8px 10px;border:1px solid var(--ln);border-radius:6px;background:var(--sf);color:var(--tx)}
+button{cursor:pointer}button.p{background:var(--ac);color:#fff;border-color:var(--ac)}
+button:disabled{opacity:.4;cursor:not-allowed}
+button.x{border:0;color:var(--bad);background:none;padding:2px 8px}
+.row{display:flex;gap:8px;flex-wrap:wrap;margin-bottom:8px}.row>*{flex:1;min-width:110px}
+.bar{height:10px;border-radius:5px;background:var(--ln);overflow:hidden;margin:4px 0 10px}.bar i{display:block;height:100%}
+.ok{color:var(--ok)}.bad{color:var(--bad)}
+#auth{max-width:340px;margin:80px auto;padding:0 16px}#auth input{width:100%;margin-bottom:10px}
+.sc{overflow-x:auto}
+@media print{header,nav,button{display:none}main{padding:0}}
+</style>
+</head>
+<body>
+<div id="auth" hidden>
+  <div class="card"><h2>تسجيل الدخول</h2>
+    <input id="em" type="email" placeholder="البريد الإلكتروني" autocomplete="username">
+    <input id="pw" type="password" placeholder="كلمة المرور (6 أحرف فأكثر)" autocomplete="current-password">
+    <div class="row"><button class="p" onclick="A.login()">دخول</button><button onclick="A.signup()">إنشاء حساب</button></div>
+    <div id="aerr" class="bad"></div></div>
+</div>
+<div id="app" hidden>
+  <header><h1>دفتر — نظام المحاسبة</h1><div><span id="who"></span> <button onclick="A.out()">خروج</button></div></header>
+  <nav id="nav"></nav>
+  <main id="main"></main>
+</div>
+
+<script type="module">
+const firebaseConfig = {
+    apiKey: "AIzaSyDecFcUpQOICnEx8tqhGAXHn6YBrvL-flU",
+    authDomain: "coubaforaccounting.firebaseapp.com",
+    projectId: "coubaforaccounting",
+    storageBucket: "coubaforaccounting.firebasestorage.app",
+    messagingSenderId: "854858972362",
+    appId: "1:854858972362:web:fbbe1a7588bf5910270833",
+    measurementId: "G-4C7BBB499T"
+};
+const LOCAL = firebaseConfig.apiKey === "YOUR_API_KEY";
+
+
+
+const V="10.12.2",G=`https://www.gstatic.com/firebasejs/${V}/`;
+let fb={},db,auth,uid="local";
+if(!LOCAL){
+  const [a,b,c]=await Promise.all([import(G+"firebase-app.js"),import(G+"firebase-auth.js"),import(G+"firebase-firestore.js")]);
+  fb={...b,...c};const app=a.initializeApp(firebaseConfig);auth=b.getAuth(app);db=c.getFirestore(app);
+}
+
+const TY={asset:"أصول",liability:"خصوم",equity:"حقوق ملكية",revenue:"إيرادات",expense:"مصروفات"};
+const DEF=[["1010","الصندوق","asset"],["1020","البنك","asset"],["1100","العملاء","asset"],["1200","المخزون","asset"],["1500","الأصول الثابتة","asset"],
+["2010","الموردون","liability"],["2100","ضريبة القيمة المضافة","liability"],["2200","قروض","liability"],["3010","رأس المال","equity"],["3100","أرباح مرحّلة","equity"],
+["4010","إيرادات المبيعات","revenue"],["4100","إيرادات أخرى","revenue"],["5010","تكلفة البضاعة المباعة","expense"],["5100","رواتب وأجور","expense"],["5200","إيجارات","expense"],["5300","مصروفات عامة","expense"]]
+.map(([code,name,type])=>({code,name,type}));
+let S={accounts:DEF,entries:[]},view="dash",draft=[{},{}],t;
+const $=s=>document.querySelector(s),esc=s=>String(s??"").replace(/[&<>"']/g,c=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]));
+const f=n=>(+n||0).toLocaleString("en-US",{minimumFractionDigits:2,maximumFractionDigits:2});
+const today=()=>new Date().toISOString().slice(0,10);
+
+async function load(){
+  if(LOCAL){try{S=JSON.parse(localStorage.getItem("daftar")||"null")||S}catch{}return}
+  const d=await fb.getDoc(fb.doc(db,"users",uid));if(d.exists())S=d.data();
+}
+function save(){
+  if(LOCAL){try{localStorage.setItem("daftar",JSON.stringify(S))}catch{}return}
+  clearTimeout(t);t=setTimeout(()=>fb.setDoc(fb.doc(db,"users",uid),S).catch(e=>alert("تعذّر الحفظ: "+e.message)),400);
+}
+function bal(){
+  const m={};S.accounts.forEach(a=>m[a.code]={...a,d:0,c:0});
+  S.entries.forEach(e=>e.lines.forEach(l=>{const a=m[l.acc];if(a){a.d+=l.d;a.c+=l.c}}));
+  return Object.values(m).map(a=>({...a,b:["asset","expense"].includes(a.type)?a.d-a.c:a.c-a.d}));
+}
+const sum=(B,ty)=>B.filter(a=>a.type===ty).reduce((s,a)=>s+a.b,0);
+const opt=(sel)=>`<option value="">اختر الحساب</option>`+S.accounts.map(a=>`<option value="${a.code}" ${a.code===sel?"selected":""}>${a.code} — ${esc(a.name)}</option>`).join("");
+
+const views={
+dash(){const B=bal(),r=sum(B,"revenue"),x=sum(B,"expense"),mx=Math.max(r,x,1);
+ const k=(l,v,c="")=>`<div class="k ${c}"><small>${l}</small><b>${f(v)}</b></div>`;
+ return `<h2>لوحة التحكم</h2><div class="grid">${k("الأصول",sum(B,"asset"))}${k("الخصوم",sum(B,"liability"))}${k("حقوق الملكية",sum(B,"equity"))}${k("صافي الربح",r-x,"net")}</div>
+ <div class="card"><small>الإيرادات ${f(r)}</small><div class="bar"><i style="width:${r/mx*100}%;background:var(--ok)"></i></div>
+ <small>المصروفات ${f(x)}</small><div class="bar"><i style="width:${x/mx*100}%;background:var(--bad)"></i></div></div>
+ <div class="card"><b>آخر القيود</b>${S.entries.length?`<table>${S.entries.slice(-5).reverse().map(e=>`<tr><td>${e.date}</td><td>${esc(e.desc)}</td><td class="n">${f(e.lines.reduce((s,l)=>s+l.d,0))}</td></tr>`).join("")}</table>`:`<p>لا توجد قيود بعد. ابدأ من تبويب «قيود اليومية».</p>`}</div>`},
+accounts(){return `<h2>دليل الحسابات</h2><div class="card"><div class="row">
+ <input id="ac" placeholder="رقم الحساب"><input id="an" placeholder="اسم الحساب"><select id="at">${Object.entries(TY).map(([k,v])=>`<option value="${k}">${v}</option>`).join("")}</select><button class="p" onclick="A.addAcc()">إضافة حساب</button></div></div>
+ <div class="card sc"><table><tr><th>الرقم</th><th>الاسم</th><th>النوع</th><th class="n">الرصيد</th><th></th></tr>${bal().sort((a,b)=>a.code.localeCompare(b.code)).map(a=>`<tr><td>${esc(a.code)}</td><td>${esc(a.name)}</td><td>${TY[a.type]}</td><td class="n">${f(a.b)}</td><td><button class="x" onclick="A.delAcc('${esc(a.code)}')">حذف</button></td></tr>`).join("")}</table></div>`},
+journal(){return `<h2>قيود اليومية</h2><div class="card"><div class="row"><input id="jd" type="date" value="${today()}"><input id="jt" placeholder="البيان" style="flex:3"></div><div id="jl"></div>
+ <div class="row"><button onclick="A.addLine()">+ سطر</button><button class="p" id="jsv" onclick="A.saveEntry()">حفظ القيد</button></div><div id="jm"></div></div>
+ <div class="card sc"><table><tr><th>التاريخ</th><th>البيان</th><th>التفاصيل</th><th class="n">المبلغ</th><th></th></tr>${S.entries.slice().reverse().map(e=>`<tr><td>${e.date}</td><td>${esc(e.desc)}</td><td>${e.lines.map(l=>`${esc(l.acc)} ${l.d?"م":"د"}`).join("، ")}</td><td class="n">${f(e.lines.reduce((s,l)=>s+l.d,0))}</td><td><button class="x" onclick="A.delEntry('${e.id}')">حذف</button></td></tr>`).join("")||`<tr><td colspan="5">لا توجد قيود بعد.</td></tr>`}</table></div>`},
+trial(){const B=bal().filter(a=>a.d||a.c).sort((a,b)=>a.code.localeCompare(b.code)),d=B.reduce((s,a)=>s+a.d,0),c=B.reduce((s,a)=>s+a.c,0);
+ return `<h2>ميزان المراجعة</h2><div class="card sc"><table><tr><th>الحساب</th><th class="n">مدين</th><th class="n">دائن</th></tr>${B.map(a=>`<tr><td>${esc(a.code)} ${esc(a.name)}</td><td class="n">${f(a.d)}</td><td class="n">${f(a.c)}</td></tr>`).join("")}
+ <tfoot><tr><td>الإجمالي</td><td class="n">${f(d)}</td><td class="n">${f(c)}</td></tr></tfoot></table><p class="${Math.abs(d-c)<.005?"ok":"bad"}">${Math.abs(d-c)<.005?"الميزان متوازن":"الميزان غير متوازن"}</p><button onclick="print()">طباعة</button></div>`},
+reports(){const B=bal(),sec=ty=>B.filter(a=>a.type===ty&&a.b).map(a=>`<tr><td>${esc(a.name)}</td><td class="n">${f(a.b)}</td></tr>`).join(""),tot=(l,v)=>`<tr><td><b>${l}</b></td><td class="n"><b>${f(v)}</b></td></tr>`,
+ r=sum(B,"revenue"),x=sum(B,"expense"),eq=sum(B,"equity")+r-x;
+ return `<h2>القوائم المالية</h2><div class="card sc"><b>قائمة الدخل</b><table>${sec("revenue")}${tot("إجمالي الإيرادات",r)}${sec("expense")}${tot("إجمالي المصروفات",x)}${tot("صافي الربح",r-x)}</table></div>
+ <div class="card sc"><b>الميزانية العمومية</b><table>${sec("asset")}${tot("إجمالي الأصول",sum(B,"asset"))}${sec("liability")}${tot("إجمالي الخصوم",sum(B,"liability"))}${sec("equity")}${tot("حقوق الملكية شاملة الربح",eq)}</table></div><button onclick="print()">طباعة</button>`}
+};
+const NAV={dash:"لوحة التحكم",accounts:"دليل الحسابات",journal:"قيود اليومية",trial:"ميزان المراجعة",reports:"القوائم المالية"};
+function render(){
+  $("#nav").innerHTML=Object.entries(NAV).map(([k,v])=>`<button class="${k===view?"on":""}" onclick="A.go('${k}')">${v}</button>`).join("");
+  $("#main").innerHTML=views[view]();if(view==="journal")lines();
+}
+function lines(){
+  $("#jl").innerHTML=draft.map((l,i)=>`<div class="row"><select style="flex:3" onchange="A.setL(${i},'acc',this.value)">${opt(l.acc)}</select>
+  <input type="number" min="0" step="0.01" placeholder="مدين" value="${l.d||""}" oninput="A.setL(${i},'d',this.value)"><input type="number" min="0" step="0.01" placeholder="دائن" value="${l.c||""}" oninput="A.setL(${i},'c',this.value)">
+  ${draft.length>2?`<button class="x" style="flex:0" onclick="A.rmLine(${i})">×</button>`:""}</div>`).join("");chk();
+}
+function chk(){
+  const d=draft.reduce((s,l)=>s+(+l.d||0),0),c=draft.reduce((s,l)=>s+(+l.c||0),0),ok=d>0&&Math.abs(d-c)<.005&&draft.every(l=>!(+l.d||+l.c)||l.acc);
+  $("#jm").innerHTML=`مدين ${f(d)} — دائن ${f(c)} <span class="${ok?"ok":"bad"}">${ok?"متوازن":"الفرق "+f(d-c)}</span>`;$("#jsv").disabled=!ok;
+}
+window.A={
+ go(v){view=v;render()},
+ addAcc(){const code=$("#ac").value.trim(),name=$("#an").value.trim();if(!code||!name)return alert("أدخل رقم الحساب واسمه");
+  if(S.accounts.some(a=>a.code===code))return alert("رقم الحساب مستخدم من قبل");S.accounts.push({code,name,type:$("#at").value});save();render()},
+ delAcc(c){if(S.entries.some(e=>e.lines.some(l=>l.acc===c)))return alert("لا يمكن حذف حساب عليه حركات");S.accounts=S.accounts.filter(a=>a.code!==c);save();render()},
+ setL(i,k,v){draft[i][k]=k==="acc"?v:+v||0;chk()},
+ addLine(){draft.push({});lines()},rmLine(i){draft.splice(i,1);lines()},
+ saveEntry(){const ls=draft.filter(l=>l.acc&&(+l.d||+l.c)).map(l=>({acc:l.acc,d:+l.d||0,c:+l.c||0}));
+  S.entries.push({id:Date.now().toString(36),date:$("#jd").value||today(),desc:$("#jt").value.trim()||"قيد يومية",lines:ls});draft=[{},{}];save();render()},
+ delEntry(id){if(confirm("حذف هذا القيد؟")){S.entries=S.entries.filter(e=>e.id!==id);save();render()}},
+ async login(){try{await fb.signInWithEmailAndPassword(auth,$("#em").value,$("#pw").value)}catch(e){$("#aerr").textContent="تعذّر الدخول: تحقق من البريد وكلمة المرور"}},
+ async signup(){try{await fb.createUserWithEmailAndPassword(auth,$("#em").value,$("#pw").value)}catch(e){$("#aerr").textContent="تعذّر إنشاء الحساب: "+e.code}},
+ out(){LOCAL?location.reload():fb.signOut(auth)}
+};
+async function start(u){
+  uid=u?u.uid:"local";$("#auth").hidden=true;$("#app").hidden=false;$("#who").textContent=u?u.email:"وضع محلي";
+  try{await load()}catch(e){alert("تعذّر تحميل البيانات: "+e.message)}render();
+}
+if(LOCAL)start();
+else fb.onAuthStateChanged(auth,u=>{if(u)start(u);else{$("#app").hidden=true;$("#auth").hidden=false}});
+</script>
+</body>
+</html>
