@@ -43,6 +43,7 @@ button.x{border:0;color:var(--bad);background:none;padding:2px 8px}
 <div class="row"><button class="p" onclick="A.login()">دخول</button><button onclick="A.signup()">إنشاء حساب</button></div><div id="aerr" class="bad"></div></div></div>
 <div id="app" hidden><header><h1>دفتر ERP</h1><div><span id="who"></span> <button onclick="A.out()">خروج</button></div></header><nav id="nav"></nav><main id="main"></main></div>
 
+<script src="https://cdnjs.cloudflare.com/ajax/libs/qrcode-generator/1.4.4/qrcode.min.js"></script>
 <script type="module">
 let firebaseConfig;
 try{firebaseConfig=(await import("./firebase-config.js")).firebaseConfig||{}}catch{firebaseConfig={}}
@@ -52,11 +53,11 @@ let fb={},db,auth,uid="local";
 if(!LOCAL){const[a,b,c]=await Promise.all([import(FB0+"firebase-app.js"),import(FB0+"firebase-auth.js"),import(FB0+"firebase-firestore.js")]);
  fb={...b,...c};const app=a.initializeApp(firebaseConfig);auth=b.getAuth(app);db=c.getFirestore(app)}
 
-const VAT=.15,TY={asset:"أصول",liability:"خصوم",equity:"حقوق ملكية",revenue:"إيرادات",expense:"مصروفات"};
+let VAT=.15;const TY={asset:"أصول",liability:"خصوم",equity:"حقوق ملكية",revenue:"إيرادات",expense:"مصروفات"};
 const DEF=[["1010","الصندوق","asset"],["1020","البنك","asset"],["1100","العملاء","asset"],["1200","المخزون","asset"],["1500","الأصول الثابتة","asset"],
 ["2010","الموردون","liability"],["2100","ضريبة القيمة المضافة","liability"],["2200","قروض","liability"],["3010","رأس المال","equity"],["3100","أرباح مرحّلة","equity"],
 ["4010","إيرادات المبيعات","revenue"],["4100","إيرادات أخرى","revenue"],["5010","تكلفة البضاعة المباعة","expense"],["5100","رواتب وأجور","expense"],["5200","إيجارات","expense"],["5300","مصروفات عامة","expense"]].map(([code,name,type])=>({code,name,type}));
-const base=()=>({accounts:DEF,entries:[],products:[],parties:[],invoices:[],emps:[],payroll:[],pays:[],seq:{sale:0,buy:0}});
+const base=()=>({accounts:DEF,entries:[],products:[],parties:[],invoices:[],emps:[],payroll:[],pays:[],seq:{sale:0,buy:0},set:{name:"",vatno:"",addr:"",phone:"",vat:15,low:5}});
 let S=base(),view="dash",rep="tb",LA="1010",D=[{}],draft=[{},{}],C=[],t;
 const $=s=>document.querySelector(s),g=i=>$("#"+i).value.trim(),esc=s=>String(s??"").replace(/[&<>"']/g,c=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]));
 const f=n=>(+n||0).toLocaleString("en-US",{minimumFractionDigits:2,maximumFractionDigits:2}),r2=x=>Math.round(x*100)/100,today=()=>new Date().toISOString().slice(0,10),nid=()=>Date.now().toString(36)+Math.random().toString(36).slice(2,5);
@@ -65,11 +66,25 @@ const T=(h,r,ft="")=>`<div class="card sc"><table><tr>${h.map(x=>`<th>${x}</th>`
 const SL=()=>S.invoices.filter(v=>v.type==="sale"),BU=()=>S.invoices.filter(v=>v.type==="buy"),sm=(a,k="tot")=>a.reduce((s,v)=>s+v[k],0);
 const pbal=p=>S.invoices.filter(v=>v.party===p.id&&v.pay==="credit").reduce((s,v)=>s+v.tot,0)-S.pays.filter(x=>x.party===p.id).reduce((s,x)=>s+x.amt,0);
 
-async function load(){let d;
- if(LOCAL){try{d=JSON.parse(localStorage.getItem("daftar")||"null")}catch{}}else{const s=await fb.getDoc(fb.doc(db,"users",uid));if(s.exists())d=s.data()}
- S={...base(),...(d||{})}}
+let CID="local",ROLE="owner",LAST={};
+const SMALL=["accounts","products","parties","emps","payroll","pays","seq","set"],BIG=["entries","invoices"],CH=400,RL={owner:"مدير",acct:"محاسب",cash:"كاشير"};
+const ALLOW={owner:null,acct:["dash","pos","sales","buys","stock","parties","hr","accounts","journal","reports"],cash:["pos","sales","stock"]};
+const pack=s=>{const m={};SMALL.forEach(k=>m[k]=JSON.stringify({v:s[k]}));BIG.forEach(k=>{const a=s[k]||[];for(let i=0;i*CH<Math.max(a.length,1);i++)m[k+"~"+i]=JSON.stringify({v:a.slice(i*CH,(i+1)*CH)})});return m};
+async function who(u){const r=fb.doc(db,"userCo",u.uid),em=u.email.toLowerCase();let s=await fb.getDoc(r);
+ if(!s.exists()){const i=await fb.getDoc(fb.doc(db,"invites",em));
+  await fb.setDoc(r,i.exists()?{cid:i.data().cid,role:i.data().role,email:u.email}:{cid:u.uid,role:"owner",email:u.email});s=await fb.getDoc(r)}
+ CID=s.data().cid;ROLE=s.data().role}
+async function load(){let d,ids=new Set();
+ if(LOCAL){try{d=JSON.parse(localStorage.getItem("daftar")||"null")}catch{}}
+ else{const q=await fb.getDocs(fb.collection(db,"co",CID,"d"));
+  if(q.empty){const o=await fb.getDoc(fb.doc(db,"users",uid));if(o.exists())d=o.data()}
+  else{d={};const ch={};q.forEach(x=>{ids.add(x.id);const[k,i]=x.id.split("~");if(i===undefined)d[k]=x.data().v;else(ch[k]||=[])[+i]=x.data().v});BIG.forEach(k=>d[k]=(ch[k]||[]).flat())}}
+ S={...base(),...(d||{})};S.set={...base().set,...S.set};VAT=(S.set.vat??15)/100;
+ if(!LOCAL){const m=pack(S);LAST={};ids.forEach(n=>{if(m[n])LAST[n]=m[n]});if(!ids.size)save()}}
 function save(){if(LOCAL){try{localStorage.setItem("daftar",JSON.stringify(S))}catch{}return}
- clearTimeout(t);t=setTimeout(()=>fb.setDoc(fb.doc(db,"users",uid),S).catch(e=>alert("تعذّر الحفظ: "+e.message)),400)}
+ clearTimeout(t);t=setTimeout(async()=>{try{const m=pack(S);
+  for(const[n,s]of Object.entries(m))if(LAST[n]!==s){await fb.setDoc(fb.doc(db,"co",CID,"d",n),JSON.parse(s));LAST[n]=s}
+  for(const n of Object.keys(LAST))if(!(n in m)){await fb.deleteDoc(fb.doc(db,"co",CID,"d",n));delete LAST[n]}}catch(e){alert("تعذّر الحفظ: "+e.message)}},500)}
 function bal(){const m={};S.accounts.forEach(a=>m[a.code]={...a,d:0,c:0});
  S.entries.forEach(e=>e.lines.forEach(l=>{const a=m[l.acc];if(a){a.d+=l.d;a.c+=l.c}}));
  return Object.values(m).map(a=>({...a,b:["asset","expense"].includes(a.type)?a.d-a.c:a.c-a.d}))}
@@ -80,7 +95,7 @@ const post=(date,desc,ref,ls)=>S.entries.push({id:nid(),date,desc,ref,lines:ls.f
 function mkInv(type,date,party,pay,lines,pos){
  const sale=type==="sale",no=(sale?"S-":"P-")+String(++S.seq[type]).padStart(4,"0"),sub=r2(lines.reduce((s,l)=>s+l.q*l.pr,0)),vat=r2(sub*VAT),tot=r2(sub+vat);let cost=0;
  lines.forEach(l=>{const p=S.products.find(x=>x.id===l.p);if(!p)return;if(sale){l.c=p.cost;cost+=l.q*p.cost;p.qty-=l.q}else{p.qty+=l.q;p.cost=l.pr}});cost=r2(cost);
- const inv={id:nid(),no,type,date,party,pay,lines,sub,vat,tot,cost,pos:!!pos},acc=pay==="credit"?(sale?"1100":"2010"):pay==="bank"?"1020":"1010";
+ const inv={id:nid(),no,type,date,party,pay,lines,sub,vat,tot,cost,pos:!!pos,ts:new Date().toISOString().slice(0,19)+"Z"},acc=pay==="credit"?(sale?"1100":"2010"):pay==="bank"?"1020":"1010";
  if(sale)post(date,"فاتورة مبيعات "+no,inv.id,[[acc,tot,0],["4010",0,sub],["2100",0,vat],["5010",cost,0],["1200",0,cost]]);
  else post(date,"فاتورة مشتريات "+no,inv.id,[["1200",sub,0],["2100",vat,0],[acc,0,tot]]);
  S.invoices.push(inv);return inv}
@@ -122,7 +137,7 @@ bp:()=>T(["المورد","المشتريات"],G(BU(),v=>pn(v.party),v=>v.tot)),
 ar:()=>T(["العميل","الرصيد المستحق"],S.parties.filter(p=>p.kind==="c").map(p=>[esc(p.name),f(pbal(p))])),
 ap:()=>T(["المورد","الرصيد المستحق"],S.parties.filter(p=>p.kind==="s").map(p=>[esc(p.name),f(pbal(p))])),
 st:()=>T(["المنتج","الكمية","التكلفة","القيمة"],S.products.map(p=>[esc(p.name),p.qty,f(p.cost),f(p.qty*p.cost)]),`<tfoot><tr><td colspan="3">الإجمالي</td><td>${f(S.products.reduce((s,p)=>s+p.qty*p.cost,0))}</td></tr></tfoot>`),
-lo:()=>T(["المنتج","الكمية المتبقية"],S.products.filter(p=>p.qty<=5).map(p=>[esc(p.name),`<span class="bad">${p.qty}</span>`])),
+lo:()=>T(["المنتج","الكمية المتبقية"],S.products.filter(p=>p.qty<=(S.set.low??5)).map(p=>[esc(p.name),`<span class="bad">${p.qty}</span>`])),
 vat:()=>{const o=sm(SL(),"vat"),i=sm(BU(),"vat");return T(["البند","المبلغ"],[["ضريبة المخرجات (المبيعات)",f(o)],["ضريبة المدخلات (المشتريات)",f(i)],bt("الصافي المستحق للهيئة",o-i)])},
 hr:()=>T(["الموظف","الوظيفة","الراتب"],S.emps.map(e=>[esc(e.name),esc(e.job),f(e.salary)]),`<tfoot><tr><td colspan="2">الإجمالي الشهري</td><td>${f(sm(S.emps,"salary"))}</td></tr></tfoot>`)+T(["الشهر","إجمالي الرواتب المصروفة"],S.payroll.map(p=>[p.month,f(p.total)]))
 };
@@ -144,11 +159,22 @@ accounts(){return `<h2>دليل الحسابات</h2><div class="card"><div clas
  T(["الرقم","الاسم","النوع","الرصيد",""],bal().sort((a,b)=>a.code.localeCompare(b.code)).map(a=>[esc(a.code),esc(a.name),TY[a.type],f(a.b),`<button class="x" onclick="A.delAcc('${esc(a.code)}')">حذف</button>`]))},
 journal(){return `<h2>قيود اليومية</h2><div class="card"><div class="row"><input id="jd" type="date" value="${today()}"><input id="jt" placeholder="البيان" style="flex:3"></div><div id="jl"></div><div class="row"><button onclick="A.addJ()">+ سطر</button><button class="p" id="jsv" onclick="A.saveJ()">حفظ القيد</button></div><div id="jm"></div></div>`+
  T(["التاريخ","البيان","المبلغ",""],S.entries.slice().reverse().map(e=>[e.date,esc(e.desc),f(e.lines.reduce((s,l)=>s+l.d,0)),e.ref?"<small>آلي</small>":`<button class="x" onclick="A.delJ('${e.id}')">حذف</button>`]))},
+settings(){const s=S.set,i=(id,l,v,ty="text")=>`<label>${l}<input id="${id}" type="${ty}" value="${esc(v)}" style="width:100%"></label>`;
+ return `<h2>الإعدادات</h2><div class="card"><b>بيانات الشركة والفاتورة</b><div class="row">${i("s1","اسم الشركة",s.name)}${i("s2","الرقم الضريبي (15 رقماً)",s.vatno)}</div><div class="row">${i("s3","العنوان",s.addr)}${i("s4","الجوال",s.phone)}</div><div class="row">${i("s5","نسبة الضريبة %",s.vat,"number")}${i("s6","حد تنبيه المخزون",s.low,"number")}</div><button class="p" onclick="A.saveSet()">حفظ الإعدادات</button></div>
+ <div class="card"><b>الفريق والصلاحيات</b><div class="row"><input id="u1" type="email" placeholder="بريد الموظف"><select id="u2"><option value="acct">محاسب</option><option value="cash">كاشير</option></select><button class="p" onclick="A.invite()">دعوة</button></div><small>يُنشئ الموظف حساباً بنفس البريد من صفحة الدخول فيرتبط بشركتك تلقائياً.</small><div id="tm"></div></div>
+ <div class="card"><b>النسخ الاحتياطي والتصدير</b><div class="row"><button onclick="A.exp()">تنزيل نسخة احتياطية</button><button onclick="A.expCsv()">تصدير الفواتير CSV</button><input type="file" accept=".json" onchange="A.imp(this)"></div><small>الاستعادة تستبدل كل البيانات الحالية.</small></div>`},
 reports(){return `<h2>التقارير</h2><div class="row"><select onchange="A.rp(this.value)">${Object.entries(RN).map(([k,v])=>`<option value="${k}" ${k===rep?"selected":""}>${v}</option>`).join("")}</select><button onclick="print()">طباعة</button></div>`+R[rep]()}
 };
-const NAV={dash:"لوحة التحكم",pos:"نقطة البيع",sales:"المبيعات",buys:"المشتريات",stock:"المنتجات والمخزون",parties:"العملاء والموردون",hr:"الموارد البشرية",accounts:"دليل الحسابات",journal:"القيود",reports:"التقارير"};
-function render(){$("#nav").innerHTML=Object.entries(NAV).map(([k,v])=>`<button class="${k===view?"on":""}" onclick="A.go('${k}')">${v}</button>`).join("");
- $("#main").innerHTML=VW[view]();if(view==="journal")lines();if(view==="sales"||view==="buys")ilines();if(view==="pos"){pg();cart()}}
+const NAV={dash:"لوحة التحكم",pos:"نقطة البيع",sales:"المبيعات",buys:"المشتريات",stock:"المنتجات والمخزون",parties:"العملاء والموردون",hr:"الموارد البشرية",accounts:"دليل الحسابات",journal:"القيود",reports:"التقارير",settings:"الإعدادات"};
+function render(){const al=ALLOW[ROLE],ks=Object.keys(NAV).filter(k=>!al||al.includes(k));if(!ks.includes(view))view=ks[0];$("#nav").innerHTML=ks.map(k=>[k,NAV[k]]).map(([k,v])=>`<button class="${k===view?"on":""}" onclick="A.go('${k}')">${v}</button>`).join("");
+ $("#main").innerHTML=VW[view]();if(view==="journal")lines();if(view==="sales"||view==="buys")ilines();if(view==="pos"){pg();cart()}if(view==="settings")team()}
+const tlv=(...v)=>{const e=new TextEncoder(),b=[];v.forEach((s,i)=>{const x=e.encode(String(s));b.push(i+1,x.length,...x)});return btoa(String.fromCharCode(...b))};
+const dl=(n,txt,ty)=>{const a=document.createElement("a");a.href=URL.createObjectURL(new Blob([txt],{type:ty}));a.download=n;a.click()};
+async function team(){const el=$("#tm");if(LOCAL){el.innerHTML="<small>إدارة الفريق تعمل عند تفعيل Firebase.</small>";return}
+ try{const[m,i]=await Promise.all([fb.getDocs(fb.query(fb.collection(db,"userCo"),fb.where("cid","==",CID))),fb.getDocs(fb.query(fb.collection(db,"invites"),fb.where("cid","==",CID)))]),rows=[];
+ m.forEach(x=>{const d=x.data();rows.push([esc(d.email),RL[d.role],x.id===uid?"":`<button class="x" onclick="A.rmM('${x.id}','${esc(d.email)}')">إزالة</button>`])});
+ i.forEach(x=>{const d=x.data();rows.push([esc(x.id),RL[d.role]+" (دعوة معلّقة)",`<button class="x" onclick="A.rmI('${esc(x.id)}')">حذف</button>`])});
+ el.innerHTML=T(["البريد","الدور",""],rows)}catch(e){el.textContent="تعذّر تحميل الفريق: "+e.message}}
 const num=i=>+g(i)||0,bad=m=>{alert(m);return 1};
 window.A={
 go(v){view=v;render()},rp(v){rep=v;render()},la(v){LA=v||LA;render()},
@@ -175,16 +201,27 @@ saveInv(type){const sale=type==="sale",ls=D.filter(l=>l.p&&l.q>0&&l.pr>0).map(l=
  mkInv(type,g("id")||today(),party,pay,ls);D=[{}];save();render()},
 delInv(id){const v=S.invoices.find(x=>x.id===id);if(!v||!confirm("حذف الفاتورة وعكس أثرها؟"))return;
  v.lines.forEach(l=>{const p=S.products.find(x=>x.id===l.p);if(p)p.qty+=v.type==="sale"?l.q:-l.q});S.entries=S.entries.filter(e=>e.ref!==id);S.invoices=S.invoices.filter(x=>x.id!==id);save();render()},
-prn(id){const v=S.invoices.find(x=>x.id===id),w=open("","_blank","width=380,height=600");if(!w)return alert("اسمح بالنوافذ المنبثقة للطباعة");
- w.document.write(`<html dir="rtl"><body style="font:14px Tahoma;width:300px"><h3 style="text-align:center">فاتورة ${v.no}</h3><p>${v.date} — ${esc(pn(v.party))}</p><table width="100%">${v.lines.map(l=>`<tr><td>${esc(pname(l.p))}</td><td>${l.q} × ${f(l.pr)}</td></tr>`).join("")}</table><hr>المجموع ${f(v.sub)}<br>الضريبة ${f(v.vat)}<br><b>الإجمالي ${f(v.tot)}</b><script>print()<\/script></body></html>`);w.document.close()},
+prn(id){const v=S.invoices.find(x=>x.id===id),s=S.set,w=open("","_blank","width=380,height=700");if(!w)return alert("اسمح بالنوافذ المنبثقة للطباعة");
+ let q="";if(v.type==="sale"&&window.qrcode){try{const c=qrcode(0,"M");c.addData(tlv(s.name||"-",s.vatno||"-",v.ts||v.date+"T00:00:00Z",v.tot.toFixed(2),v.vat.toFixed(2)));c.make();q=c.createSvgTag(4)}catch{}}
+ w.document.write(`<html dir="rtl"><body style="font:14px Tahoma;width:300px"><h3 style="text-align:center;margin:0">${esc(s.name)||"فاتورة"}</h3><p style="text-align:center;margin:0">${esc(s.addr)} ${esc(s.phone)}<br>الرقم الضريبي: ${esc(s.vatno)}</p><h4 style="text-align:center">فاتورة ضريبية ${v.no}</h4><p>${v.ts||v.date} — ${esc(pn(v.party))}</p><table width="100%">${v.lines.map(l=>`<tr><td>${esc(pname(l.p))}</td><td>${l.q} × ${f(l.pr)}</td></tr>`).join("")}</table><hr>المجموع ${f(v.sub)}<br>الضريبة ${f(v.vat)}<br><b>الإجمالي ${f(v.tot)}</b><div style="text-align:center">${q}</div>${s.name&&s.vatno?"":"<p>أكمل بيانات الشركة من الإعدادات</p>"}<script>print()<\/script></body></html>`);w.document.close()},
 ps(){pg()},add(id){const c=C.find(x=>x.p===id);if(c){if(c.q<prod(id).qty)c.q++}else C.push({p:id,q:1});cart()},
 cq(i,d){const c=C[i];c.q+=d;if(c.q<=0)C.splice(i,1);else if(c.q>prod(c.p).qty)c.q=prod(c.p).qty;cart()},
 enter(){const q=g("ps").toLowerCase(),m=S.products.filter(p=>p.code===g("ps")||p.name.toLowerCase().includes(q));if(m.length&&m[0].qty>0){A.add(m[0].id);$("#ps").value="";pg()}},
 pay(){if(!C.length)return;const v=mkInv("sale",today(),"",g("pm"),C.map(c=>({p:c.p,q:c.q,pr:prod(c.p).price})),true);C=[];save();render();A.prn(v.id)},
 async login(){try{await fb.signInWithEmailAndPassword(auth,g("em"),g("pw"))}catch{$("#aerr").textContent="تعذّر الدخول: تحقق من البريد وكلمة المرور"}},
 async signup(){try{await fb.createUserWithEmailAndPassword(auth,g("em"),g("pw"))}catch(e){$("#aerr").textContent="تعذّر إنشاء الحساب: "+e.code}},
-out(){LOCAL?location.reload():fb.signOut(auth)}};
-async function start(u){uid=u?u.uid:"local";$("#auth").hidden=true;$("#app").hidden=false;$("#who").textContent=u?u.email:"وضع محلي";
+out(){LOCAL?location.reload():fb.signOut(auth)},
+saveSet(){if(g("s2")&&!/^3\d{13}3$/.test(g("s2"))&&!confirm("الرقم الضريبي لا يطابق الصيغة السعودية (15 رقماً يبدأ وينتهي بـ 3). متابعة؟"))return;
+ S.set={name:g("s1"),vatno:g("s2"),addr:g("s3"),phone:g("s4"),vat:num("s5"),low:num("s6")};VAT=S.set.vat/100;save();alert("تم الحفظ")},
+async invite(){const e=g("u1").toLowerCase();if(!e)return alert("أدخل البريد");try{await fb.setDoc(fb.doc(db,"invites",e),{cid:CID,role:g("u2")});team()}catch(x){alert("تعذّرت الدعوة: "+x.message)}},
+async rmI(e){try{await fb.deleteDoc(fb.doc(db,"invites",e))}catch{}team()},
+async rmM(id,e){if(!confirm("إزالة هذا المستخدم؟"))return;try{await fb.deleteDoc(fb.doc(db,"userCo",id))}catch(x){return alert(x.message)}try{await fb.deleteDoc(fb.doc(db,"invites",e.toLowerCase()))}catch{}team()},
+exp(){dl("backup-"+today()+".json",JSON.stringify(S),"application/json")},
+expCsv(){dl("invoices-"+today()+".csv","\ufeff"+["no,type,date,party,pay,sub,vat,total",...S.invoices.map(v=>[v.no,v.type,v.date,'"'+pn(v.party).replace(/"/g,'""')+'"',v.pay,v.sub,v.vat,v.tot].join(","))].join("\n"),"text/csv")},
+imp(el){const fl=el.files[0];if(!fl||!confirm("ستُستبدل كل البيانات الحالية بالنسخة المختارة. متابعة؟"))return;const r=new FileReader();r.onload=()=>{try{const d=JSON.parse(r.result);S={...base(),...d};S.set={...base().set,...S.set};VAT=(S.set.vat??15)/100;save();render();alert("تمت الاستعادة")}catch{alert("ملف غير صالح")}};r.readAsText(fl)}};
+async function start(u){uid=u?u.uid:"local";
+ if(u){try{await who(u)}catch(e){await fb.signOut(auth);$("#aerr").textContent="التسجيل مغلق: يلزم أن يدعوك مدير الشركة بنفس هذا البريد";return}}
+ $("#auth").hidden=true;$("#app").hidden=false;$("#who").textContent=u?u.email+" — "+RL[ROLE]:"وضع محلي";
  try{await load()}catch(e){alert("تعذّر تحميل البيانات: "+e.message)}render()}
 if(LOCAL)start();else fb.onAuthStateChanged(auth,u=>{if(u)start(u);else{$("#app").hidden=true;$("#auth").hidden=false}});
 </script>

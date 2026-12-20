@@ -1,8 +1,37 @@
 rules_version = '2';
 service cloud.firestore {
   match /databases/{database}/documents {
-    match /users/{uid} {
-      allow read, write: if request.auth != null && request.auth.uid == uid;
+    function uc(u) { return /databases/$(database)/documents/userCo/$(u); }
+    function inv(e) { return /databases/$(database)/documents/invites/$(e); }
+    function me() { return get(uc(request.auth.uid)).data; }
+    function member(cid) { return request.auth != null && exists(uc(request.auth.uid)) && me().cid == cid; }
+    function owner(cid) { return member(cid) && me().role == 'owner'; }
+
+    // البيانات القديمة: قراءة فقط لأجل الترحيل
+    match /users/{u} { allow read: if request.auth != null && request.auth.uid == u; }
+
+    match /userCo/{u} {
+      allow read: if request.auth != null && (request.auth.uid == u || owner(resource.data.cid));
+      allow create: if request.auth != null && request.auth.uid == u
+        && request.resource.data.email == request.auth.token.email
+        && ((request.resource.data.cid == u && request.resource.data.role == 'owner'
+              && (exists(/databases/$(database)/documents/users/$(u))
+                  || get(/databases/$(database)/documents/config/app).data.open == true))
+            || (exists(inv(request.auth.token.email.lower()))
+                && get(inv(request.auth.token.email.lower())).data.cid == request.resource.data.cid
+                && get(inv(request.auth.token.email.lower())).data.role == request.resource.data.role));
+      allow delete: if owner(resource.data.cid);
+    }
+    match /invites/{e} {
+      allow read: if request.auth != null && (request.auth.token.email.lower() == e || owner(resource.data.cid));
+      allow create, update: if owner(request.resource.data.cid);
+      allow delete: if owner(resource.data.cid);
+    }
+    match /co/{cid}/d/{n} {
+      allow read: if member(cid);
+      allow write: if member(cid) && (n != 'set' || me().role == 'owner')
+        && (me().role in ['owner', 'acct']
+            || (me().role == 'cash' && n.matches('^(invoices|entries|products|seq)(~[0-9]+)?$')));
     }
   }
 }
