@@ -31,7 +31,7 @@ service cloud.firestore {
       allow read: if member(cid);
       allow write: if member(cid) && (n != 'set' || me().role == 'owner')
         && (me().role in ['owner', 'acct']
-            || (me().role == 'cash' && n.matches('^(invoices|entries|products|seq)(~[0-9]+)?$')));
+            || (me().role == 'cash' && n.matches('^(invoices|entries|products|seq|log)(~[0-9]+)?$')));
     }
   }
 }
