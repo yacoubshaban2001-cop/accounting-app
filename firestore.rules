@@ -20,6 +20,10 @@ service cloud.firestore {
             || (exists(inv(request.auth.token.email.lower()))
                 && get(inv(request.auth.token.email.lower())).data.cid == request.resource.data.cid
                 && get(inv(request.auth.token.email.lower())).data.role == request.resource.data.role));
+      allow update: if owner(resource.data.cid)
+        && request.resource.data.cid == resource.data.cid
+        && request.resource.data.email == resource.data.email
+        && request.resource.data.role in ['owner','acct','cash','viewer'];
       allow delete: if owner(resource.data.cid);
     }
     match /invites/{e} {
@@ -29,7 +33,7 @@ service cloud.firestore {
     }
     match /co/{cid}/d/{n} {
       allow read: if member(cid);
-      allow write: if member(cid) && (n != 'set' || me().role == 'owner')
+      allow write: if member(cid) && me().role != 'viewer' && (n != 'set' || me().role == 'owner')
         && (me().role in ['owner', 'acct']
             || (me().role == 'cash' && n.matches('^(invoices|entries|products|seq|log)(~[0-9]+)?$')));
     }

@@ -1,4 +1,4 @@
-// الصق هنا قيم مشروعك من Firebase (نفس القيم التي كانت في index.html القديم)
+
 export const firebaseConfig = {
     apiKey: "AIzaSyDecFcUpQOICnEx8tqhGAXHn6YBrvL-flU",
     authDomain: "coubaforaccounting.firebaseapp.com",
