@@ -41,9 +41,9 @@ button.x{border:0;color:var(--bad);background:none;padding:2px 8px}
 <div id="auth" hidden><div class="card"><h2>تسجيل الدخول</h2>
 <input id="em" type="email" placeholder="البريد الإلكتروني"><input id="pw" type="password" placeholder="كلمة المرور (6 أحرف فأكثر)">
 <div class="row"><button class="p" onclick="A.login()">دخول</button><button onclick="A.signup()">إنشاء حساب</button></div><div id="aerr" class="bad"></div></div></div>
-<div id="app" hidden><header><h1>}COUBA ERP</h1><div><select id="br" onchange="A.setBr(this.value)" style="display:none"></select> <span id="who"></span> <button onclick="A.out()">خروج</button></div></header><nav id="nav"></nav><main id="main"></main></div>
+<div id="app" hidden><header><h1>COUBA ERP</h1><div><select id="br" onchange="A.setBr(this.value)" style="display:none"></select> <span id="who"></span> <button onclick="A.out()">خروج</button></div></header><nav id="nav"></nav><main id="main"></main></div>
 
-<script src="https://cdnjs.cloudflare.com/ajax/libs/qrcode-generator/1.4.4/qrcode.min.js"></script>
+<script src="qrcode.min.js"></script>
 <script type="module">
 let firebaseConfig;
 try{firebaseConfig=(await import("./firebase-config.js")).firebaseConfig||{}}catch{firebaseConfig={}}
@@ -256,7 +256,7 @@ saveInv(type){const sale=type==="sale",ls=D.filter(l=>l.p&&l.q>0&&l.pr>0).map(l=
 delInv(id){const v=S.invoices.find(x=>x.id===id);if(!v||!confirm("حذف الفاتورة وعكس أثرها؟"))return;if(S.invoices.some(x=>x.orig===id))return alert("احذف المرتجعات المرتبطة أولاً");lg("حذف فاتورة "+v.no);
  v.lines.forEach(l=>{const p=S.products.find(x=>x.id===l.p);if(p)adj(p,v.wh||MAIN,v.type==="sale"?l.q:-l.q)});S.entries=S.entries.filter(e=>e.ref!==id);S.invoices=S.invoices.filter(x=>x.id!==id);save();render()},
 prn(id){const v=S.invoices.find(x=>x.id===id),s=S.set,w=open("","_blank","width=380,height=700");if(!w)return alert("اسمح بالنوافذ المنبثقة للطباعة");
- let q="";if(v.type==="sale"&&window.qrcode){try{const c=qrcode(0,"M");c.addData(tlv(s.name||"-",s.vatno||"-",v.ts||v.date+"T00:00:00Z",v.tot.toFixed(2),v.vat.toFixed(2)));c.make();q=c.createSvgTag(4)}catch{}}
+ let q="";if(v.type==="sale"){try{const c=qrcode(0,"M");c.addData(tlv(s.name||"-",s.vatno||"-",v.ts||v.date+"T00:00:00Z",v.tot.toFixed(2),v.vat.toFixed(2)));c.make();q=c.createSvgTag(5)}catch(e){q="<p>تعذّر توليد رمز QR</p>"}}
  w.document.write(`<html dir="rtl"><body style="font:14px Tahoma;width:300px"><h3 style="text-align:center;margin:0">${esc(s.name)||"فاتورة"}</h3><p style="text-align:center;margin:0">${esc(s.addr)} ${esc(s.phone)}<br>الرقم الضريبي: ${esc(s.vatno)}</p><h4 style="text-align:center">فاتورة ضريبية ${v.no}</h4><p>${v.ts||v.date} — ${esc(pn(v.party))}</p><table width="100%">${v.lines.map(l=>`<tr><td>${esc(pname(l.p))}</td><td>${l.q} × ${f(l.pr)}</td></tr>`).join("")}</table><hr>المجموع ${f(v.sub)}<br>الضريبة ${f(v.vat)}<br><b>الإجمالي ${f(v.tot)}</b><div style="text-align:center">${q}</div>${s.name&&s.vatno?"":"<p>أكمل بيانات الشركة من الإعدادات</p>"}<script>print()<\/script></body></html>`);w.document.close()},
 ps(){pg()},add(id){const c=C.find(x=>x.p===id);if(c){if(c.q<stk(prod(id),BR))c.q++}else C.push({p:id,q:1});cart()},
 cq(i,d){const c=C[i];c.q+=d;if(c.q<=0)C.splice(i,1);else if(c.q>stk(prod(c.p),BR))c.q=stk(prod(c.p),BR);cart()},
