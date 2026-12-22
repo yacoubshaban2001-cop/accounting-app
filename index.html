@@ -390,7 +390,31 @@ const secT=(B,ty)=>B.filter(a=>a.type===ty&&a.b).map(a=>[esc(a.name),f(a.b)]),bt
 const G=(arr,k,v)=>{const m={};arr.forEach(x=>m[k(x)]=(m[k(x)]||0)+v(x));return Object.entries(m).sort((a,b)=>b[1]-a[1]).map(([a,b])=>[esc(a),f(b)])};
 let RF="",RTD="";
 function reportBody(){if(rep==="tb")return trialBalanceRange();const old={entries:S.entries,invoices:S.invoices,pays:S.pays,att:S.att,leaves:S.leaves,payroll:S.payroll};const inside=d=>(!RF||d>=RF)&&(!RTD||d<=RTD);S.entries=old.entries.filter(e=>inside(e.date));S.invoices=old.invoices.filter(v=>inside(v.date));S.pays=old.pays.filter(v=>inside(v.date));S.att=old.att.filter(v=>inside(v.date));S.leaves=old.leaves.filter(v=>inside(v.from));S.payroll=old.payroll.filter(v=>!v.month||(!RF||v.month+"-31">=RF)&&(!RTD||v.month+"-01"<=RTD));try{return rep==="tb"?trialBalanceRange():R[rep]()}finally{Object.assign(S,old)}}
-function trialBalanceRange(){const B=S.accounts.map(a=>({...a,od:0,oc:0,d:0,c:0})),by=Object.fromEntries(B.map(a=>[a.code,a]));S.entries.forEach(e=>e.lines.forEach(l=>{const a=by[l.acc];if(!a)return;if(RF&&e.date<RF){a.od+=+l.d||0;a.oc+=+l.c||0}else if((!RF||e.date>=RF)&&(!RTD||e.date<=RTD)){a.d+=+l.d||0;a.c+=+l.c||0}}));const rows=B.map(a=>{const sign=["asset","expense"].includes(a.type)?1:-1,net=sign*(a.od-a.oc),close=net+sign*(a.d-a.c);return{...a,obD:Math.max(net,0),obC:Math.max(-net,0),cbD:Math.max(close,0),cbC:Math.max(-close,0),final:close}}).filter(a=>a.od||a.oc||a.d||a.c);const total=k=>rows.reduce((n,a)=>n+a[k],0);return T(["الحساب","افتتاحي مدين","افتتاحي دائن","حركة الفترة مدين","حركة الفترة دائن","ختامي مدين","ختامي دائن","الرصيد النهائي"],rows.map(a=>[esc(a.code+" "+a.name),f(a.obD),f(a.obC),f(a.d),f(a.c),f(a.cbD),f(a.cbC),f(Math.abs(a.final))]),`<tfoot><tr><td>الإجمالي</td>${["obD","obC","d","c","cbD","cbC"].map(k=>`<td>${f(total(k))}</td>`).join("")}<td>${f(Math.abs(total("final")))}</td></tr></tfoot>`)}
+function trialBalanceRange(){
+ const B=S.accounts.map(a=>({...a,od:0,oc:0,d:0,c:0})),by=Object.fromEntries(B.map(a=>[a.code,a]));
+ S.entries.forEach(e=>e.lines.forEach(l=>{
+  const a=by[l.acc];if(!a)return;
+  if(RF&&e.date<RF){a.od+=+l.d||0;a.oc+=+l.c||0}
+  else if((!RF||e.date>=RF)&&(!RTD||e.date<=RTD)){a.d+=+l.d||0;a.c+=+l.c||0}
+ }));
+ const rows=B.map(a=>{
+  const debitNormal=["asset","expense"].includes(a.type);
+  const opening=debitNormal?(a.od-a.oc):(a.oc-a.od);
+  const movement=debitNormal?(a.d-a.c):(a.c-a.d);
+  const closing=opening+movement;
+  return {...a,
+   obD:debitNormal?Math.max(opening,0):0,
+   obC:debitNormal?0:Math.max(opening,0),
+   cbD:debitNormal?Math.max(closing,0):0,
+   cbC:debitNormal?0:Math.max(closing,0),
+   final:Math.abs(closing),
+   finalSide:closing===0?"—":(debitNormal?"مدين":"دائن")
+  };
+ }).filter(a=>a.od||a.oc||a.d||a.c);
+ const total=k=>rows.reduce((n,a)=>n+a[k],0);
+ const td=total("cbD"),tc=total("cbC");
+ return T(["الحساب","افتتاحي مدين","افتتاحي دائن","حركة الفترة مدين","حركة الفترة دائن","ختامي مدين","ختامي دائن","الرصيد النهائي","طبيعة الرصيد"],rows.map(a=>[esc(a.code+" "+a.name),f(a.obD),f(a.obC),f(a.d),f(a.c),f(a.cbD),f(a.cbC),f(a.final),a.finalSide]),`<tfoot><tr><td>الإجمالي</td>${["obD","obC","d","c","cbD","cbC"].map(k=>`<td>${f(total(k))}</td>`).join("")}<td>${f(Math.abs(td-tc))}</td><td>${Math.abs(td-tc)<0.005?"متوازن":"غير متوازن"}</td></tr></tfoot>`)
+}
 const RN={tb:"ميزان المراجعة",is:"قائمة الدخل",bs:"الميزانية العمومية",lg:"دفتر الأستاذ",wr:"المخزون حسب الفرع",rb:"الأرباح حسب الفرع",rc:"الأرباح حسب مركز التكلفة",at:"الحضور الشهري",lv:"أرصدة الإجازات",pt:"كشف حساب عميل / مورد",sp:"مبيعات وأرباح المنتجات",sc:"المبيعات حسب العميل",sd:"المبيعات اليومية",bp:"المشتريات حسب المورد",ar:"ذمم العملاء",ap:"ذمم الموردين",st:"تقييم المخزون",lo:"نواقص المخزون",vat:"تقرير ضريبة القيمة المضافة",hr:"كشف الرواتب"};
 const R={
 tb:()=>trialBalanceRange(),
