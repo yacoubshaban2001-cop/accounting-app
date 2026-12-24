@@ -351,7 +351,7 @@ const f=n=>(+n||0).toLocaleString("en-US",{minimumFractionDigits:2,maximumFracti
 const prod=id=>S.products.find(p=>p.id===id)||{name:"(محذوف)",qty:0,cost:0,price:0},pname=id=>prod(id).name,pn=id=>S.parties.find(p=>p.id===id)?.name||"نقدي";
 const T=(h,r,ft="")=>`<div class="card sc"><table><tr>${h.map(x=>`<th>${x}</th>`).join("")}</tr>${r.map(x=>`<tr>${x.map(c=>`<td>${c}</td>`).join("")}</tr>`).join("")||`<tr><td colspan="${h.length}">لا توجد بيانات بعد.</td></tr>`}${ft}</table></div>`;
 const SL=()=>S.invoices.filter(v=>v.type==="sale"),BU=()=>S.invoices.filter(v=>v.type==="buy"),sm=(a,k="tot")=>a.reduce((s,v)=>s+v[k],0);
-const pbal=p=>S.invoices.filter(v=>v.party===p.id&&v.pay==="credit").reduce((s,v)=>s+(v.type==="sret"||v.type==="pret"?-v.tot:v.tot),0)-S.pays.filter(x=>x.party===p.id).reduce((s,x)=>s+x.amt,0);
+const pbal=p=>S.invoices.filter(v=>v.party===p.id&&v.pay==="credit").reduce((s,v)=>s+(v.type==="sret"||v.type==="pret"?-v.tot:v.tot),0)-S.pays.filter(x=>x.party===p.id).reduce((s,x)=>s+x.amt,0)+S.entries.reduce((s,e)=>s+e.lines.reduce((n,l)=>n+(l.party===p.id?(p.kind==="s"?l.c-l.d:l.d-l.c):0),0),0);
 
 let CID="local",ROLE="owner",LAST={},PT="",RT=null,EM="محلي",BR="w0";const MAIN="w0";
 const SMALL=["accounts","products","parties","emps","payroll","pays","seq","set","leaves","adv","quotes","whs","ccs","trf"],BIG=["entries","invoices","log","att"],CH=400,RL={owner:"مدير",acct:"محاسب",cash:"كاشير",viewer:"مشاهد فقط"};
@@ -473,7 +473,7 @@ const VW={
 dash()
 {const B=bal(),r=sum(B,"revenue"),x=sum(B,"expense"),mx=Math.max(r,x,1),k=(l,v,c="")=>`<div class="k ${c}"><small>${l}</small><b>${f(v)}</b></div>`;
                          return `<h2> الشاشة الرئيسية</h2>
-                         <div class="grid">${k("مبيعات اليوم",sm(SL().filter(v=>v.date===today())))}${k("صافي المبيعات",sm(SL())-sm(S.invoices.filter(v=>v.type==="sret")))}${k("صافي المشتريات",sm(BU())-sm(S.invoices.filter(v=>v.type==="pret")))}${k("النقدية والبنك",B.filter(a=>["1010","1020"].includes(a.code)).reduce((s,a)=>s+a.b,0))}${k("قيمة المخزون",S.products.reduce((s,p)=>s+p.qty*p.cost,0))}${k("ذمم العملاء",S.parties.filter(p=>p.kind==="c").reduce((s,p)=>s+pbal(p),0))}${k("صافي الربح",r-x,"net")}</div>
+                         <div class="grid">${k("مبيعات اليوم",sm(SL().filter(v=>v.date===today())))}${k("صافي المبيعات",sm(SL())-sm(S.invoices.filter(v=>v.type==="sret")))}${k("صافي المشتريات",sm(BU())-sm(S.invoices.filter(v=>v.type==="pret")))}${k("النقدية والبنك",B.filter(a=>["1010","1020"].includes(a.code)||a.parent==="111").reduce((s,a)=>s+a.b,0))}${k("قيمة المخزون",S.products.reduce((s,p)=>s+p.qty*p.cost,0))}${k("ذمم العملاء",S.parties.filter(p=>p.kind==="c").reduce((s,p)=>s+pbal(p),0))}${k("صافي الربح",r-x,"net")}</div>
                          <div class="card">
                             <small>الإيرادات ${f(r)}</small>
                             <div class="bar">
@@ -591,7 +591,7 @@ delJ(id){if(confirm("هل أنت متأكد؟ حذف هذا القيد؟")){lg("
 addProd(){if(!g("n1"))return alert("أدخل اسم المنتج");S.products.push({id:nid(),name:g("n1"),code:g("n2"),price:num("n3"),cost:num("n4"),qty:num("n5"),st:{[BR]:num("n5")}});save();render()},
 delProd(id){if(S.invoices.some(v=>v.lines.some(l=>l.p===id)))return alert("المنتج مستخدم في فواتير");S.products=S.products.filter(p=>p.id!==id);save();render()},
 addParty(){if(!g("m1"))return alert("أدخل الاسم");S.parties.push({id:nid(),name:g("m1"),phone:g("m2"),kind:g("m3"),vatno:g("m4"),address:g("m5")});save();render()},
-delParty(id){if(S.invoices.some(v=>v.party===id))return alert("الطرف مستخدم في فواتير");S.parties=S.parties.filter(p=>p.id!==id);save();render()},
+delParty(id){if(S.invoices.some(v=>v.party===id)||S.pays.some(x=>x.party===id)||S.entries.some(e=>e.lines.some(l=>l.party===id)))return alert("الطرف مستخدم في فواتير");S.parties=S.parties.filter(p=>p.id!==id);save();render()},
 settle(id){const p=S.parties.find(x=>x.id===id),a=+prompt("مبلغ الدفعة لـ "+p.name+" (الرصيد "+f(pbal(p))+")");if(!(a>0))return;
                          mkPay(p.kind==="c"?"in":"out",id,a,"cash","");save();render()},
 addEmp(){if(!g("e1"))return alert("أدخل اسم الموظف");const d={name:g("e1"),job:g("e2"),salary:num("e3"),phone:g("e4"),bank:g("e5"),iban:g("e6")},m=S.emps.find(x=>x.id===EE);if(m)Object.assign(m,d);else S.emps.push({id:nid(),...d});lg((m?"تعديل":"إضافة")+" موظف "+d.name);EE=null;save();render()},
@@ -792,6 +792,58 @@ Object.assign(A,{
 const oGo=A.go;A.go=v=>{D=[{}];ED=null;oGo(v)};
 RN.ex="الصلاحية (المنتهي وخلال 90 يوماً)";
 R.ex=()=>{const m=lotIdx(),lim=new Date(Date.now()+90*864e5).toISOString().slice(0,10);return T(["الصنف","المخزن","تاريخ الانتهاء","الكمية","الحالة"],S.products.filter(p=>p.hx).flatMap(p=>S.whs.flatMap(w=>lots(p,w.id,m).filter(l=>l.exp<=lim).map(l=>[esc(p.name),esc(w.name),l.exp,l.q,l.exp<today()?'<span class="bad">منتهي</span>':"قارب على الانتهاء"]))).sort((a,b)=>a[2].localeCompare(b[2])))};
+
+/* ===== شجرة الحسابات والقيود ===== */
+const SYS=["1010","1020","1100","1200","1300","2010","2100","4010","4100","5010","5100","5300"],CTL={"1100":"c","2010":"s"};
+function fixTree(){const G=[["1","الأصول","asset",""],["11","الأصول المتداولة","asset","1"],["111","النقدية وما في حكمها","asset","11"],["12","الأصول غير المتداولة","asset","1"],["2","الخصوم","liability",""],["3","حقوق الملكية","equity",""],["4","الإيرادات","revenue",""],["5","المصروفات","expense",""]];
+ const first=!S.accounts.some(a=>a.group),used=new Set(S.accounts.map(a=>a.code));
+ if(first)G.forEach(([code,name,type,parent])=>{if(!used.has(code))S.accounts.push({code,name,type,parent,group:true})});
+ const has=c=>S.accounts.some(a=>a.code===c&&a.group),root={asset:"11",liability:"2",equity:"3",revenue:"4",expense:"5"};
+ S.accounts.forEach(a=>{if(a.group||a.parent||!(first||SYS.includes(a.code)))return;const p=["1010","1020"].includes(a.code)?"111":a.code==="1500"?"12":root[a.type];a.parent=has(p)?p:""})}
+const oFix=fixWh;fixWh=()=>{oFix();fixTree()};
+const kids=c=>S.accounts.filter(a=>(a.parent||"")===c).sort((a,b)=>a.code.localeCompare(b.code));
+const leafs=c=>{const a=S.accounts.find(x=>x.code===c);return a?.group?kids(c).flatMap(k=>leafs(k.code)):[c]};
+const tree=(p="",d=0)=>kids(p).flatMap(a=>[[a,d],...tree(a.code,d+1)]);
+const SH=new Set();let NP="",EJ=null;
+const aopt=sel=>`<option value="">اختر الحساب</option>`+tree().map(([a,d])=>`<option value="${esc(a.code)}" ${a.group?"disabled":""} ${a.code===sel?"selected":""}>${"— ".repeat(d)}${esc(a.code)} ${esc(a.name)}</option>`).join("");
+
+VW.accounts=()=>{fixTree();const B=Object.fromEntries(bal().map(a=>[a.code,a])),tot=(c,k)=>leafs(c).reduce((s,x)=>s+(B[x]?.[k]||0),0),hid=a=>{for(let p=a.parent;p;p=S.accounts.find(x=>x.code===p)?.parent)if(SH.has(p))return true};
+ return `<h2>شجرة الحسابات</h2><div class="card"><div class="st">إضافة حساب</div><div class="fg">${lab("الحساب الأب",`<select id="ap" onchange="A.sug(this.value)"><option value="">بدون (حساب رئيسي)</option>${tree().filter(([a])=>!SYS.includes(a.code)).map(([a,d])=>`<option value="${esc(a.code)}" ${a.code===NP?"selected":""}>${"— ".repeat(d)}${esc(a.name)}</option>`).join("")}</select>`)}
+ ${inp("ac","رقم الحساب")}${inp("an","اسم الحساب")}${lab("النوع (للرئيسي فقط)",`<select id="at">${Object.entries(TY).map(([k,v])=>`<option value="${k}">${v}</option>`).join("")}</select>`)}${lab("حساب تجميعي (له أبناء)",'<input id="ag" type="checkbox" style="width:24px">')}<div class="acts"><button class="p" onclick="A.addAcc()">حفظ</button></div></div></div>`+
+ T(["الحساب","النوع","مدين","دائن","الرصيد",""],tree().filter(([a])=>!hid(a)).map(([a,d])=>{const n=esc(a.name),t=a.group?`<b>${n}</b>`:n;return[`<span style="padding-inline-start:${d*22}px">${a.group?`<button data-c="${esc(a.code)}" onclick="A.fold(this.dataset.c)">${SH.has(a.code)?"+":"−"}</button> `:""}${esc(a.code)} ${t}</span>`,TY[a.type],f(tot(a.code,"d")),f(tot(a.code,"c")),f(tot(a.code,"b")),`<button data-c="${esc(a.code)}" onclick="A.renAcc(this.dataset.c)">تعديل الاسم</button>${SYS.includes(a.code)?"":`<button class="x" data-c="${esc(a.code)}" onclick="A.delAcc(this.dataset.c)">حذف</button>`}`]}))};
+const oDelAcc=A.delAcc;
+Object.assign(A,{
+ fold(c){SH.has(c)?SH.delete(c):SH.add(c);render()},
+ sug(p){NP=p;let i=1,c;do c=p+String(i++).padStart(2,"0");while(S.accounts.some(a=>a.code===c));$("#ac").value=p?c:""},
+ addAcc(){const code=g("ac"),name=g("an"),par=S.accounts.find(a=>a.code===g("ap"));if(!code||!name)return alert("أدخل رقم الحساب واسمه");if(S.accounts.some(a=>a.code===code))return alert("رقم الحساب مستخدم");
+  if(par&&!par.group){if(S.entries.some(e=>e.lines.some(l=>l.acc===par.code)))return alert("الحساب الأب عليه حركات، اختر حساباً تجميعياً");par.group=true}
+  S.accounts.push({code,name,type:par?par.type:g("at"),parent:par?.code||"",group:$("#ag").checked});lg("إضافة حساب "+name);save();render()},
+ renAcc(c){const a=S.accounts.find(x=>x.code===c),n=(prompt("اسم الحساب",a.name)||"").trim();if(n){a.name=n;save();render()}},
+ delAcc(c){if(kids(c).length)return alert("احذف الحسابات الفرعية أولاً");oDelAcc(c)}});
+
+/* القيود */
+lines=()=>{$("#jl").innerHTML=`<table><tr>${["الحساب","العميل / المورد","البيان","مدين","دائن",""].map(x=>`<th>${x}</th>`).join("")}</tr>${draft.map((l,i)=>{const k=CTL[l.acc];return`<tr><td><select onchange="A.setJ(${i},'acc',this.value)">${aopt(l.acc)}</select></td><td>${k?`<select onchange="A.setJ(${i},'party',this.value)"><option value="">اختر ${k==="c"?"العميل":"المورد"}</option>${S.parties.filter(p=>p.kind===k).map(p=>`<option value="${p.id}" ${p.id===l.party?"selected":""}>${esc(p.name)} (${f(pbal(p))})</option>`).join("")}</select>`:"—"}</td>
+ <td><input value="${esc(l.memo||"")}" oninput="A.setJ(${i},'memo',this.value)"></td>${["d","c"].map(x=>`<td><input type="number" min="0" step="0.01" style="width:110px" value="${l[x]||""}" oninput="A.setJ(${i},'${x}',this.value)"></td>`).join("")}<td>${draft.length>2?`<button class="x" onclick="A.rmJ(${i})">×</button>`:""}</td></tr>`}).join("")}</table>`;chk()};
+VW.journal=()=>`<h2>قيود اليومية</h2><div class="card"><div class="st">${EJ?"تعديل قيد":"قيد جديد"}</div><div class="fg">${inp("jd","التاريخ",`type="date" value="${today()}"`)}${inp("jt","بيان القيد")}${lab("مركز التكلفة",`<select id="jcc"><option value="">بدون</option>${S.ccs.map(c=>`<option value="${c.id}">${esc(c.name)}</option>`).join("")}</select>`)}</div><div id="jl" class="sc il"></div><p id="jm"></p><div class="acts"><button onclick="A.addJ()">+ سطر</button><button class="p" id="jsv" onclick="A.saveJ()">حفظ القيد</button>${EJ?'<button onclick="A.go(\'journal\')">إلغاء</button>':""}</div></div>`+
+ T(["رقم القيد","التاريخ","البيان","التفاصيل","المبلغ",""],S.entries.slice().reverse().slice(0,200).map(e=>[e.no||"آلي",e.date,esc(e.desc),e.lines.map(l=>`<small>${l.d?"من":"إلى"} ح/ ${esc(S.accounts.find(a=>a.code===l.acc)?.name||l.acc)}${l.party?" — "+esc(pn(l.party)):""}: ${f(l.d||l.c)}</small>`).join("<br>"),f(e.lines.reduce((s,l)=>s+l.d,0)),e.ref?"":`<button onclick="A.edJ('${e.id}')">تعديل</button><button onclick="A.prj('${e.id}')">طباعة</button><button class="x" onclick="A.delJ('${e.id}')">حذف</button>`]));
+const oGo2=A.go;
+Object.assign(A,{
+ go(v){EJ=null;draft=[{},{}];oGo2(v)},
+ setJ(i,k,v){const l=draft[i];if(k==="d"||k==="c"){l[k]=+v||0;return chk()}l[k]=v;if(k==="acc"){delete l.party;lines()}},
+ saveJ(){const ls=draft.filter(l=>l.acc&&(+l.d||+l.c));if(ls.some(l=>CTL[l.acc]&&!l.party))return alert("اختر العميل أو المورد في سطر المديونية");if(ls.some(l=>l.d&&l.c))return alert("السطر الواحد إما مدين أو دائن");
+  const old=S.entries.find(e=>e.id===EJ),e={id:old?.id||nid(),no:old?.no||"JV-"+String(S.seq.jv=(S.seq.jv||0)+1).padStart(4,"0"),date:g("jd")||today(),desc:g("jt")||"قيد يومية",ref:null,br:old?.br||BR,cc:g("jcc"),lines:ls.map(l=>({acc:l.acc,d:r2(+l.d||0),c:r2(+l.c||0),...(l.party?{party:l.party}:{}),...(l.memo?{memo:l.memo}:{})}))};
+  if(old)S.entries[S.entries.indexOf(old)]=e;else S.entries.push(e);lg((old?"تعديل":"إضافة")+" قيد "+e.no);EJ=null;draft=[{},{}];save();render()},
+ edJ(id){const e=S.entries.find(x=>x.id===id);EJ=id;draft=e.lines.map(l=>({...l}));while(draft.length<2)draft.push({});render();$("#jd").value=e.date;$("#jt").value=e.desc;$("#jcc").value=e.cc||"";scrollTo(0,0)},
+ prj(id){const e=S.entries.find(x=>x.id===id),w=open("","_blank","width=800,height=600");if(!w)return alert("اسمح بالنوافذ المنبثقة للطباعة");
+  w.document.write(`<html dir="rtl"><head><meta charset="utf-8"><style>body{font:13px Tahoma}table{width:100%;border-collapse:collapse}td,th{border:1px solid #999;padding:5px;text-align:right}@media print{button{display:none}}</style></head><body><button onclick="print()">طباعة</button><h2>${esc(S.set.name)}</h2><h3>سند قيد ${esc(e.no||"")} — ${e.date}</h3><p>${esc(e.desc)}</p><table><tr><th>الحساب</th><th>البيان</th><th>مدين</th><th>دائن</th></tr>${e.lines.map(l=>`<tr><td>${esc(l.acc)} ${esc(S.accounts.find(a=>a.code===l.acc)?.name||"")}${l.party?" — "+esc(pn(l.party)):""}</td><td>${esc(l.memo||"")}</td><td>${f(l.d)}</td><td>${f(l.c)}</td></tr>`).join("")}</table><p>المحاسب: ________ &nbsp; المدير المالي: ________</p></body></html>`);w.document.close()}});
+
+/* كشف الحساب ودفتر الأستاذ */
+R.pt=()=>{const p=S.parties.find(x=>x.id===PT),s=p?.kind==="s"?-1:1;let b=0;
+ const ev=[...S.invoices.filter(v=>v.party===PT&&v.pay==="credit").map(v=>[v.date,v.no,v.type==="sret"||v.type==="pret"?-v.tot:v.tot]),...S.pays.filter(x=>x.party===PT).map(x=>[x.date,x.no||"دفعة",-x.amt]),...S.entries.flatMap(e=>e.lines.filter(l=>PT&&l.party===PT).map(l=>[e.date,(e.no||"قيد")+" "+(l.memo||e.desc),s*(l.d-l.c)]))].sort((a,c)=>a[0].localeCompare(c[0]));
+ return `<select onchange="A.pt(this.value)"><option value="">اختر العميل أو المورد</option>${S.parties.map(x=>`<option value="${x.id}" ${x.id===PT?"selected":""}>${esc(x.name)}</option>`).join("")}</select>`+T(["التاريخ","المستند","المبلغ","الرصيد"],ev.map(e=>{b+=e[2];return[e[0],esc(e[1]),f(e[2]),f(b)]}))};
+R.lg=()=>{let b=0;const a=S.accounts.find(x=>x.code===LA),nat=["asset","expense"].includes(a?.type),set=new Set(leafs(LA));
+ return `<select onchange="A.la(this.value)">${aopt(LA).replace(/ disabled/g,"")}</select>`+T(["التاريخ","البيان","مدين","دائن","الرصيد"],S.entries.slice().sort((x,y)=>x.date.localeCompare(y.date)).flatMap(e=>e.lines.filter(l=>set.has(l.acc)).map(l=>{b+=nat?l.d-l.c:l.c-l.d;return[e.date,esc(e.desc+(l.party?" — "+pn(l.party):"")),f(l.d),f(l.c),f(b)]})))};
+NAV.accounts="شجرة الحسابات";
 
 async function start(u){uid=u?u.uid:"local";EM=u?u.email:"محلي";
                          if(u){try{await who(u)}catch(e){await fb.signOut(auth);$("#aerr").textContent="التسجيل مغلق: يلزم أن يدعوك مدير الشركة بنفس هذا البريد";return}}
