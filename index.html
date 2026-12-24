@@ -553,7 +553,7 @@ const NAV={dash:"الشاشة الرئيسية",pos:"نقطة البيع",sales:
 function render(){$("#br").innerHTML=S.whs.map(w=>`<option value="${w.id}" ${w.id===BR?"selected":""}>${esc(w.name)}</option>`).join("");$("#br").style.display=S.whs.length>1?"":"none";$("header h1").textContent=document.title=S.set.name||"Couba ERP";const al=ROLE==="owner"?null:PG?.length?PG:ALLOW[ROLE],ks=Object.keys(NAV).filter(k=>!al||al.includes(k));if(!ks.includes(view))view=ks[0];$("#nav").innerHTML=ks.map(k=>[k,NAV[k]]).map(([k,v])=>`<button class="${k===view?"on":""}" onclick="A.go('${k}')">${v}</button>`).join("");
                          $("#main").innerHTML=VW[view]();if(view==="journal")lines();if(view==="sales"||view==="buys"||view==="quotes"||view==="transfers")ilines();if(view==="pos"){pg();cart();A.cashMode()}if(view==="settings")team()}
 const adj=(p,w,d)=>{p.qty=(p.qty||0)+d;(p.st||={})[w]=(p.st[w]||0)+d},stk=(p,w)=>p.st?.[w]||0,wn=id=>S.whs.find(w=>w.id===(id||MAIN))?.name||"—";
-const pl=(kf,nm)=>{const m={};S.entries.forEach(e=>{const k=kf(e);if(!k)return;const a=m[k]||=[0,0];e.lines.forEach(l=>{const ty=S.accounts.find(x=>x.code===l.acc)?.type;if(ty==="revenue")a[0]+=l.c-l.d;else if(ty==="expense")a[1]+=l.d-l.c})});return Object.entries(m).map(([k,[r,x]])=>[esc(nm(k)),f(r),f(x),f(r-x)])};
+const pl=(kf,nm)=>{const m={};S.entries.forEach(e=>{const k=kf(e);if(!k||e.close)return;const a=m[k]||=[0,0];e.lines.forEach(l=>{const ty=S.accounts.find(x=>x.code===l.acc)?.type;if(ty==="revenue")a[0]+=l.c-l.d;else if(ty==="expense")a[1]+=l.d-l.c})});return Object.entries(m).map(([k,[r,x]])=>[esc(nm(k)),f(r),f(x),f(r-x)])};
 let AM=today().slice(0,7);
 const eo=()=>S.emps.map(e=>`<option value="${e.id}">${esc(e.name)}</option>`).join(""),ensureAcc=(code,name,type)=>{if(!S.accounts.some(a=>a.code===code))S.accounts.push({code,name,type})};
 const tm=s=>{const[h,m]=s.split(":");return +h*60+ +m},hrs=a=>{if(!a.out)return"—";let d=tm(a.out)-tm(a.in);if(d<0)d+=1440;return(d/60).toFixed(1)};
@@ -674,7 +674,7 @@ prv(id){const x=S.pays.find(y=>y.id===id),s=S.set,w=open("","_blank","width=380,
 pt(v){PT=v;render()},
 xls(){const tb=$("#main table");if(!tb)return alert("لا يوجد جدول للتصدير");dl("report-"+rep+"-"+today()+".xls",'\ufeff<html dir="rtl"><head><meta charset="utf-8"></head><body>'+tb.outerHTML+"</body></html>","application/vnd.ms-excel")},
 saveSet(){if(g("s2")&&!/^3\d{13}3$/.test(g("s2"))&&!confirm("الرقم الضريبي لا يطابق الصيغة السعودية (15 رقماً يبدأ وينتهي بـ 3). متابعة؟"))return;
-                         lg("تعديل الإعدادات");S.set={name:g("s1"),vatno:g("s2"),addr:g("s3"),phone:g("s4"),vat:num("s5"),low:num("s6"),leave:num("s7")||21};VAT=S.set.vat/100;save();alert("تم الحفظ")},
+                         lg("تعديل الإعدادات");S.set={...S.set,name:g("s1"),vatno:g("s2"),addr:g("s3"),phone:g("s4"),vat:num("s5"),low:num("s6"),leave:num("s7")||21};VAT=S.set.vat/100;save();alert("تم الحفظ")},
 async invite(){const e=g("u1").toLowerCase();if(!e)return alert("أدخل البريد");try{await fb.setDoc(fb.doc(db,"invites",e),{cid:CID,role:g("u2")});team()}catch(x){alert("تعذّرت الدعوة: "+x.message)}},
 async rmI(e){try{await fb.deleteDoc(fb.doc(db,"invites",e))}catch{}team()},
 async rmM(id,e){if(!confirm("هل أنت متأكد؟ إزالة هذا المستخدم؟"))return;try{await fb.deleteDoc(fb.doc(db,"userCo",id))}catch(x){return alert(x.message)}try{await fb.deleteDoc(fb.doc(db,"invites",e.toLowerCase()))}catch{}team()},
@@ -844,6 +844,53 @@ R.pt=()=>{const p=S.parties.find(x=>x.id===PT),s=p?.kind==="s"?-1:1;let b=0;
 R.lg=()=>{let b=0;const a=S.accounts.find(x=>x.code===LA),nat=["asset","expense"].includes(a?.type),set=new Set(leafs(LA));
  return `<select onchange="A.la(this.value)">${aopt(LA).replace(/ disabled/g,"")}</select>`+T(["التاريخ","البيان","مدين","دائن","الرصيد"],S.entries.slice().sort((x,y)=>x.date.localeCompare(y.date)).flatMap(e=>e.lines.filter(l=>set.has(l.acc)).map(l=>{b+=nat?l.d-l.c:l.c-l.d;return[e.date,esc(e.desc+(l.party?" — "+pn(l.party):"")),f(l.d),f(l.c),f(b)]})))};
 NAV.accounts="شجرة الحسابات";
+
+/* ===== إقفال الفترات المالية ===== */
+const lockD=()=>S.set.closes?.at(-1)?.to||"",sig=L=>L?JSON.stringify([S.entries,S.invoices,S.pays,S.trf].map(a=>a.filter(x=>x.date<=L).map(x=>JSON.stringify(x)).sort())):"";
+let GOOD="",GL="",GS="",BYP=false;
+const commit=()=>{GOOD=JSON.stringify(S);GL=lockD();GS=sig(GL)};
+const closedMsg=()=>alert("الفترة مقفلة حتى "+lockD()+"، لا يمكن الإضافة أو التعديل أو الحذف فيها");
+const oSv=save;save=()=>{if(!BYP&&GOOD&&sig(GL)!==GS){S=JSON.parse(GOOD);closedMsg();return}BYP=false;commit();oSv()};
+const oLd=load;load=async()=>{GOOD="";await oLd();commit()};
+const guard=(name,bad)=>{const o=A[name];A[name]=(...a)=>bad(...a)?closedMsg():o(...a)},old=d=>!!d&&d<=lockD();
+guard("saveInv",()=>old(g("id"))||old(S.invoices.find(x=>x.id===ED)?.date));
+guard("saveJ",()=>old(g("jd"))||old(S.entries.find(x=>x.id===EJ)?.date));
+guard("reset",()=>!!lockD());guard("imp",()=>!!lockD());
+const pnl=to=>{const m={};S.entries.filter(e=>e.date<=to).forEach(e=>e.lines.forEach(l=>{const t=S.accounts.find(a=>a.code===l.acc)?.type;if(t==="revenue"||t==="expense")m[l.acc]=r2((m[l.acc]||0)+l.d-l.c)}));return Object.entries(m).filter(x=>x[1])};
+let CT="";
+NAV.close="الفترات المالية";
+VW.close=()=>{if(ROLE!=="owner")return"<div class='card'>هذه الصفحة للمدير فقط.</div>";const L=S.set.closes||[],y=new Date().getFullYear()-1,to=CT||(lockD()<y+"-12-31"?y+"-12-31":""),net=to?-pnl(to).reduce((s,x)=>s+x[1],0):0;
+ return `<h2>إقفال الفترات المالية</h2><div class="card"><p>${lockD()?`مقفل حتى <b>${lockD()}</b>`:"لا توجد فترات مقفلة."}</p><div class="fg">${inp("cto","الإقفال حتى تاريخ",`type="date" value="${to}" onchange="A.cto(this.value)"`)}${lab("ترحيل صافي الربح إلى الأرباح المرحّلة (إقفال سنوي)",`<input id="cy" type="checkbox" style="width:24px" ${to.endsWith("12-31")?"checked":""}>`)}<div class="acts"><button class="p" onclick="A.closeP()">إقفال الفترة</button></div></div><p>صافي الربح غير المرحّل حتى هذا التاريخ: <b>${f(net)}</b></p></div>`+
+ T(["حتى تاريخ","قيد الإقفال","صافي الربح المرحّل","بواسطة","وقت الإقفال",""],L.map((c,i)=>[c.to,c.no||"قفل فقط",c.no?f(c.net):"—",esc(c.by),c.at.replace("T"," "),i===L.length-1?'<button class="x" onclick="A.reopen()">إعادة فتح</button>':""]).reverse())};
+Object.assign(A,{
+ cto(v){CT=v;render()},
+ closeP(){const to=g("cto");if(ROLE!=="owner"||!to)return alert("اختر تاريخ الإقفال");if(to>=today())return alert("تاريخ الإقفال يجب أن يكون قبل اليوم");if(to<=lockD())return alert("هذا التاريخ مقفل بالفعل");
+  const year=$("#cy").checked;if(!confirm("إقفال الفترة حتى "+to+"؟"))return;const c={to,by:EM,at:new Date().toISOString().slice(0,19)};
+  if(year){const P=pnl(to);if(P.length){ensureAcc("3100","أرباح مرحّلة","equity");const net=r2(-P.reduce((s,x)=>s+x[1],0)),no="CL-"+to,id="close-"+nid();
+    S.entries.push({id,no,date:to,desc:"قيد إقفال حتى "+to,ref:"close",close:true,lines:[...P.map(([acc,v])=>({acc,d:v<0?-v:0,c:v>0?v:0})),{acc:"3100",d:net<0?-net:0,c:net>0?net:0}]});Object.assign(c,{entry:id,no,net})}}
+  S.set.closes=[...(S.set.closes||[]),c];lg("إقفال الفترة حتى "+to);CT="";BYP=true;save();render()},
+ reopen(){if(ROLE!=="owner"||!confirm("إعادة فتح آخر فترة وحذف قيد إقفالها؟"))return;const c=S.set.closes.pop();S.entries=S.entries.filter(e=>e.id!==c.entry);lg("إعادة فتح الفترة حتى "+c.to);BYP=true;save();render()}});
+R.is=()=>{const keep=S.entries;S.entries=keep.filter(e=>!e.close);const B=bal();S.entries=keep;const r=sum(B,"revenue"),x=sum(B,"expense");return T(["البند","المبلغ"],[...secT(B,"revenue"),bt("إجمالي الإيرادات",r),...secT(B,"expense"),bt("إجمالي المصروفات",x),bt("صافي الربح",r-x)])};
+
+/* ===== حسابي: الاسم وإيميل الدخول وكلمة المرور ===== */
+let MYNAME="";
+const showWho=()=>{if(!LOCAL&&auth.currentUser)$("#who").textContent=(MYNAME||auth.currentUser.email)+" — "+RL[ROLE]};
+const oWho=who;who=async u=>{await oWho(u);const r=fb.doc(db,"userCo",u.uid),d=(await fb.getDoc(r)).data();MYNAME=d.name||"";if(MYNAME)EM=MYNAME+" ("+u.email+")";
+ if(d.email!==u.email){try{await fb.deleteDoc(fb.doc(db,"invites",d.email.toLowerCase()))}catch{}try{await fb.updateDoc(r,{email:u.email})}catch(e){console.warn(e)}}};
+const oLdMe=load;load=async()=>{await oLdMe();showWho()};
+if(!LOCAL){const b=document.createElement("button");b.textContent="حسابي";b.onclick=()=>A.me();$("#who").after(b)}
+const reauth=async()=>{const p=$("#cur").value;if(!p){alert("اكتب كلمة المرور الحالية");return false}await fb.reauthenticateWithCredential(auth.currentUser,fb.EmailAuthProvider.credential(auth.currentUser.email,p));return true};
+const fail=e=>alert({"auth/invalid-credential":"كلمة المرور الحالية غير صحيحة","auth/wrong-password":"كلمة المرور الحالية غير صحيحة","auth/email-already-in-use":"هذا البريد مستخدم بالفعل","auth/invalid-new-email":"البريد غير صحيح","auth/invalid-email":"البريد غير صحيح","auth/weak-password":"كلمة المرور الجديدة ضعيفة","auth/too-many-requests":"محاولات كثيرة، انتظر قليلاً"}[e.code]||"تعذّر التنفيذ: "+e.message);
+Object.assign(A,{
+ me(){$("#main").innerHTML=`<h2>حسابي</h2><div class="card"><div class="st">اسم المستخدم الظاهر</div><div class="fg">${inp("mn","الاسم",`value="${esc(MYNAME)}"`)}<div class="acts"><button class="p" onclick="A.myName()">حفظ الاسم</button></div></div></div>
+ <div class="card"><div class="st">بيانات الدخول</div><div class="fg">${inp("cur","كلمة المرور الحالية (مطلوبة للتغيير)",'type="password" autocomplete="current-password"')}</div>
+ <div class="fg">${inp("ne","بريد الدخول الجديد",`type="email" placeholder="${esc(auth.currentUser.email)}"`)}<div class="acts"><button onclick="A.myEmail()">تغيير البريد</button></div></div>
+ <div class="fg">${inp("np","كلمة المرور الجديدة",'type="password" autocomplete="new-password"')}${inp("np2","تأكيد كلمة المرور",'type="password" autocomplete="new-password"')}<div class="acts"><button onclick="A.myPass()">تغيير كلمة المرور</button></div></div></div>`},
+ async myName(){const n=g("mn").slice(0,40);try{await fb.updateDoc(fb.doc(db,"userCo",uid),{name:n});MYNAME=n;EM=n?n+" ("+auth.currentUser.email+")":auth.currentUser.email;showWho();alert("تم حفظ الاسم")}catch(e){fail(e)}},
+ async myPass(){const p=$("#np").value;if(p.length<6)return alert("كلمة المرور 6 أحرف على الأقل");if(p!==$("#np2").value)return alert("كلمتا المرور غير متطابقتين");
+  try{if(!await reauth())return;await fb.updatePassword(auth.currentUser,p);A.me();alert("تم تغيير كلمة المرور")}catch(e){fail(e)}},
+ async myEmail(){const n=g("ne").toLowerCase();if(!n||n===auth.currentUser.email.toLowerCase())return alert("اكتب بريداً جديداً");
+  try{if(!await reauth())return;await fb.verifyBeforeUpdateEmail(auth.currentUser,n);alert("أرسلنا رابط تأكيد إلى "+n+"\nافتح الرابط، ثم سجّل الدخول بالبريد الجديد ونفس كلمة المرور.")}catch(e){fail(e)}}});
 
 async function start(u){uid=u?u.uid:"local";EM=u?u.email:"محلي";
                          if(u){try{await who(u)}catch(e){await fb.signOut(auth);$("#aerr").textContent="التسجيل مغلق: يلزم أن يدعوك مدير الشركة بنفس هذا البريد";return}}

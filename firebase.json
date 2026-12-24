@@ -2,7 +2,7 @@
   "hosting": {
     "site": "coubaforaccounting",
     "public": ".",
-    "ignore": [ "firebase.json", "firestore.rules", "README.md", "**/.*" ]
+    "ignore": [ "firebase.json", "firestore.rules", "README.md", "**/.*", "**/.*/**", "**/*.zip", "**/*.pem", "**/backup-*.json" ]
   },
   "firestore": { "rules": "firestore.rules" }
 }

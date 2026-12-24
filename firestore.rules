@@ -24,12 +24,18 @@ service cloud.firestore {
         && request.resource.data.cid == resource.data.cid
         && request.resource.data.email == resource.data.email
         && request.resource.data.role in ['owner','acct','cash','viewer'];
+      // المستخدم يعدّل اسمه وبريده فقط (البريد يجب أن يطابق بريد دخوله المؤكد)
+      allow update: if request.auth != null && request.auth.uid == u
+        && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['name','email'])
+        && (request.resource.data.email == resource.data.email
+            || request.resource.data.email == request.auth.token.email);
       allow delete: if owner(resource.data.cid);
     }
     match /invites/{e} {
       allow read: if request.auth != null && (request.auth.token.email.lower() == e || owner(resource.data.cid));
       allow create, update: if owner(request.resource.data.cid);
-      allow delete: if owner(resource.data.cid);
+      allow delete: if owner(resource.data.cid)
+        || (request.auth != null && exists(uc(request.auth.uid)) && me().email.lower() == e);
     }
     match /co/{cid}/d/{n} {
       allow read: if member(cid);
