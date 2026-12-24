@@ -295,7 +295,15 @@
                 background: #fff
             }
         }
-    </style>
+    .fg{display:grid;grid-template-columns:repeat(auto-fit,minmax(180px,1fr));gap:12px;align-items:end;margin-bottom:14px}
+.fg label{display:flex;flex-direction:column;gap:4px;font-size:13px;font-weight:500;min-width:0}
+.fg input,.fg select,.il input,.il select{width:100%;box-sizing:border-box;margin:0;height:42px}
+.st{font-weight:700;margin:4px 0 8px;border-bottom:1px solid #8885;padding-bottom:4px}
+.il table{width:100%;min-width:760px}.il td,.il th{vertical-align:top;padding:6px}
+.foot{display:flex;flex-wrap:wrap;gap:12px;justify-content:space-between;align-items:end;margin-top:14px}
+.acts{display:flex;gap:8px}.acts button{min-width:140px}
+.tot{font-size:18px;text-align:left}
+</style>
 </head>
 <body>
     <div id="auth" hidden>
@@ -693,14 +701,24 @@ const short=(ls,old)=>{const need={};ls.forEach(l=>need[l.p]=(need[l.p]||0)+l.q)
 
 /* فاتورة المشتريات والمبيعات */
 const oInv=invView,oLines=ilines,oTot=itot;
-invView=type=>{let h=oInv(type).replace('<div id="il"></div>',`${plist()}<input id="scan" style="width:100%;margin:8px 0" placeholder="امسح الباركود أو اكتب اسم الصنف ثم Enter" onkeydown="if(event.key==='Enter')A.scan(this.value)"><div id="il" class="sc"></div>`);
- if(type==="buy")h=h.replace('<div class="row">',`<div class="row"><input id="sref" placeholder="رقم فاتورة المورد"><label>الاستحقاق <input id="due" type="date"></label><input id="note" placeholder="ملاحظات" style="flex:2">`);return h};
+const lab=(t,x)=>`<label>${t}${x}</label>`;
+invView=type=>{const buy=type==="buy",h=oInv(type),list=h.slice(h.indexOf('<div class="card sc">'));
+ const who=`<select id="ip"><option value="">${buy?"اختر المورد":"عميل نقدي"}</option>${S.parties.filter(p=>p.kind===(buy?"s":"c")).map(p=>`<option value="${p.id}">${esc(p.name)}</option>`).join("")}</select>`;
+ return `<h2>${buy?"فواتير المشتريات":"فواتير المبيعات"}</h2><div class="card">${plist()}<div class="st">بيانات الفاتورة</div><div class="fg">
+ ${lab(buy?"المورد":"العميل",who)}${buy?lab("رقم فاتورة المورد",'<input id="sref">'):""}${lab("تاريخ الفاتورة",`<input id="id" type="date" value="${today()}">`)}
+ ${lab("طريقة الدفع",'<select id="iy"><option value="cash">نقداً</option><option value="bank">شبكة / بنك</option><option value="credit">آجل</option></select>')}${buy?lab("تاريخ الاستحقاق",'<input id="due" type="date">'):""}
+ ${lab("مركز التكلفة",`<select id="icc"><option value="">بدون</option>${S.ccs.map(c=>`<option value="${c.id}">${esc(c.name)}</option>`).join("")}</select>`)}${buy?lab("ملاحظات",'<input id="note">'):""}</div>
+ <div class="st">الأصناف</div><div class="fg">${lab("الباركود / اسم الصنف",`<input id="scan" list="plist" placeholder="امسح الباركود أو اكتب الاسم ثم Enter" onkeydown="if(event.key==='Enter')A.scan(this.value)">`)}</div>
+ <div id="il" class="sc il"></div><div class="acts"><button onclick="A.addL()">+ إضافة بند</button></div>
+ <div class="foot"><div class="fg" style="margin:0;width:220px">${lab("مبلغ الخصم",'<input id="ds" type="number" min="0" step="any" oninput="A.it()">')}</div><div id="it" class="tot"></div></div>
+ <div class="foot"><div class="acts"><button class="p" onclick="A.saveInv('${type}')">حفظ الفاتورة</button>${ED?`<button onclick="A.go('${view}')">إلغاء التعديل</button>`:""}</div></div></div>`+list};
+const hint=l=>l.uf>1?`= ${r4((l.q||0)*l.uf)} ${esc(prod(l.p).u||"قطعة")}`:"";
 const lineTot=l=>f((l.q||0)*(l.pr||0));
 ilines=()=>{if(view!=="sales"&&view!=="buys")return oLines();const buy=view==="buys";
- $("#il").innerHTML=`<table><tr>${["#","الصنف","الوحدة","الكمية","سعر الوحدة",...(buy?["تاريخ الانتهاء"]:[]),"معفى","الإجمالي",""].map(x=>`<th>${x}</th>`).join("")}</tr>${D.map((l,i)=>{const p=l.p&&prod(l.p);return`<tr><td>${i+1}</td><td><input list="plist" value="${p?esc(p.name):""}" onchange="A.pick(${i},this.value)"></td><td><select onchange="A.unit(${i},this.value)">${p?`<option value="1">${esc(p.u||"قطعة")}</option>${p.bu?`<option value="${p.f}" ${l.uf>1?"selected":""}>${esc(p.bu)} (${p.f})</option>`:""}`:""}</select></td>
+ $("#il").innerHTML=`<table><tr>${["#","الصنف","الوحدة","الكمية","سعر الوحدة",...(buy?["تاريخ الانتهاء"]:[]),"معفى","الإجمالي",""].map(x=>`<th>${x}</th>`).join("")}</tr>${D.map((l,i)=>{const p=l.p&&prod(l.p);return`<tr><td>${i+1}</td><td><input list="plist" value="${p?esc(p.name):""}" onchange="A.pick(${i},this.value)"></td><td><select onchange="A.unit(${i},this.value)">${p?`<option value="1">${esc(p.u||"قطعة")}</option>${p.bu?`<option value="${p.f}" ${l.uf>1?"selected":""}>${esc(p.bu)} (= ${p.f} ${esc(p.u||"قطعة")})</option>`:""}`:""}${p?"":"<option>—</option>"}</select><small id="h${i}">${hint(l)}</small></td>
  <td><input type="number" min="0" step="any" style="width:80px" value="${l.q||""}" oninput="A.setQ(${i},'q',this.value)"></td><td><input type="number" min="0" step="any" style="width:90px" value="${l.pr||""}" oninput="A.setQ(${i},'pr',this.value)"></td>
  ${buy?`<td>${p&&p.hx?`<input id="x${i}" type="date" value="${l.exp||""}" onchange="A.exd(${i},this.value)">`:"—"}</td>`:""}<td><input type="checkbox" ${l.ex?"checked":""} onchange="A.ex(${i},this.checked)"></td><td id="t${i}">${lineTot(l)}</td><td><button class="x" onclick="A.rmL(${i})">×</button></td></tr>`}).join("")}</table>`;itot()};
-itot=()=>{oTot();D.forEach((l,i)=>{const e=$("#t"+i);if(e)e.textContent=lineTot(l)})};
+itot=()=>{oTot();D.forEach((l,i)=>{const e=$("#t"+i);if(e)e.textContent=lineTot(l);const h=$("#h"+i);if(h)h.innerHTML=hint(l)})};
 const setLine=(i,p,uf=1)=>{D[i]={p:p.id,q:1,uf,un:uf>1?p.bu:p.u||"قطعة",pr:r4((view==="buys"?p.cost:p.price)*uf),ex:!!p.ex}};
 Object.assign(A,{
  pick(i,v){const p=find(v);if(!p){alert("صنف غير موجود");return ilines()}setLine(i,p);ilines()},
@@ -739,11 +757,16 @@ const oQ=A.q2i;A.q2i=id=>{if(!short(S.quotes.find(x=>x.id===id).lines))oQ(id)};
 let SQ="",EP=null;
 const rows=()=>{const m=lotIdx(),q=SQ.toLowerCase(),a=S.products.filter(p=>!q||p.name.toLowerCase().includes(q)||p.code===SQ||p.bcode===SQ);
  return `<small>${a.length} صنف (يظهر أول 100)</small>`+T(["الصنف","الباركود","الوحدات","السعر","التكلفة","الكلي","في الفرع","أقرب انتهاء",""],a.slice(0,100).map(p=>[esc(p.name),esc(p.code),esc(p.u||"قطعة")+(p.bu?` / ${esc(p.bu)} = ${p.f}`:""),f(p.price),f(p.cost),p.qty,stk(p,BR),p.hx?lots(p,BR,m).at(-1)?.exp||"—":"بدون",`<button onclick="A.edP('${p.id}')">تعديل</button><button onclick="A.pex('${p.id}')">${p.ex?"معفى":"خاضع"}</button><button class="x" onclick="A.delProd('${p.id}')">حذف</button>`]))};
-VW.stock=()=>`<h2>المنتجات والمخزون</h2><div class="card"><div class="row"><input id="n1" placeholder="اسم الصنف"><input id="n2" placeholder="الباركود"><input id="n3" type="number" placeholder="سعر البيع"><input id="n4" type="number" placeholder="التكلفة"><input id="n5" type="number" placeholder="كمية افتتاحية"></div>
-<div class="row"><label>الوحدة الصغرى <select id="n6">${uopt()}</select></label><label>الوحدة الكبرى <select id="n7">${uopt("","بدون")}</select></label><input id="n8" type="number" placeholder="الكبرى = كم صغرى؟"><input id="n9" placeholder="باركود الكبرى"><label><input id="nh" type="checkbox"> له صلاحية</label><label>انتهاء الافتتاحي <input id="nx" type="date"></label><button class="p" onclick="A.addProd()">حفظ الصنف</button></div></div>
-${ROLE==="owner"?`<div class="card"><b>أنواع الوحدات</b><div class="row"><input id="un" placeholder="اسم وحدة جديدة"><button onclick="A.addU()">إضافة</button></div>${units().map(u=>`<button onclick="A.delU(this.dataset.u)" data-u="${esc(u)}">${esc(u)} ×</button>`).join(" ")}</div>`:""}
-<div class="card"><b>استيراد من إكسيل</b><div class="row"><button onclick="A.tpl()">تنزيل النموذج</button><input type="file" accept=".xlsx,.xls,.csv" onchange="A.xin(this)"></div></div>
-<input style="width:100%" placeholder="بحث بالاسم أو الباركود" value="${esc(SQ)}" oninput="A.sq(this.value)"><div id="plst">${rows()}</div>`;
+const inp=(id,t,x="")=>lab(t,`<input id="${id}" ${x}>`),N='type="number" min="0" step="any" oninput="A.uh()"';
+VW.stock=()=>`<h2>المنتجات والمخزون</h2><div class="card"><div class="st">1) بيانات الصنف</div><div class="fg">${inp("n1","اسم الصنف")}${inp("n2","باركود القطعة (الوحدة الصغرى)")}</div>
+<div class="st">2) الوحدة الصغرى (أصغر وحدة تبيع بها)</div><div class="fg">${lab("اسم الوحدة الصغرى",`<select id="n6" onchange="A.uh()">${uopt()}</select>`)}${inp("n4","تكلفة الوحدة الصغرى",N)}${inp("n3","سعر بيع الوحدة الصغرى",N)}</div>
+<div class="st">3) الوحدة الكبرى (اختياري، مثل كرتونة)</div><div class="fg">${lab("اسم الوحدة الكبرى",`<select id="n7" onchange="A.uh()">${uopt("","لا يوجد")}</select>`)}${inp("n8","الكبرى الواحدة تحتوي كم صغرى؟",N)}${inp("n9","باركود الوحدة الكبرى")}</div><p id="uh" class="ok"></p>
+<div class="st">4) الرصيد الافتتاحي والصلاحية</div><div class="fg">${inp("n5","الكمية الافتتاحية",N)}${lab("الكمية بأي وحدة؟",'<select id="n5u"><option value="s">الصغرى</option><option value="b">الكبرى</option></select>')}${lab("له تاريخ صلاحية؟",'<input id="nh" type="checkbox" style="width:24px">')}${inp("nx","تاريخ انتهاء الرصيد الافتتاحي",'type="date"')}</div>
+<div class="acts"><button class="p" onclick="A.addProd()">حفظ الصنف</button></div></div>
+${ROLE==="owner"?`<div class="card"><div class="st">أنواع الوحدات</div><div class="fg">${inp("un","اسم وحدة جديدة")}<div class="acts"><button onclick="A.addU()">إضافة</button></div></div>${units().map(u=>`<button onclick="A.delU(this.dataset.u)" data-u="${esc(u)}">${esc(u)} ×</button>`).join(" ")}</div>`:""}
+<div class="card"><div class="st">استيراد من إكسيل</div><div class="fg">${lab("اختر الملف",'<input type="file" accept=".xlsx,.xls,.csv" onchange="A.xin(this)">')}<div class="acts"><button onclick="A.tpl()">تنزيل النموذج</button></div></div></div>
+<div class="fg">${inp("sq","بحث بالاسم أو الباركود",`value="${esc(SQ)}" oninput="A.sq(this.value)"`)}</div><div id="plst">${rows()}</div>`;
+A.uh=()=>{const u=g("n6"),b=g("n7"),n=num("n8");$("#uh").textContent=b&&n>1?`1 ${b} = ${n} ${u} — تكلفة ${b}: ${f(num("n4")*n)} — سعر بيعها: ${f(num("n3")*n)}`:""};
 const COLS=["الاسم","الباركود","سعر البيع","التكلفة","الكمية","الوحدة الصغرى","الوحدة الكبرى","معامل التحويل","باركود الكبرى","له صلاحية","تاريخ الانتهاء"];
 const xl=()=>window.XLSX?Promise.resolve():new Promise((ok,no)=>{const s=document.createElement("script");s.src="https://cdn.sheetjs.com/xlsx-0.20.3/package/dist/xlsx.full.min.js";s.onload=ok;s.onerror=()=>{alert("تعذّر تحميل مكتبة الإكسيل، تأكد من الإنترنت");no()};document.head.append(s)});
 Object.assign(A,{
@@ -752,8 +775,8 @@ Object.assign(A,{
   if(S.products.some(p=>p!==old&&(p.name===name||[code,bcode].some(c=>c&&(p.code===c||p.bcode===c)))))return alert("الاسم أو الباركود مستخدم");
   if(bu&&!(fc>1))return alert("معامل التحويل يجب أن يكون أكبر من 1");
   const d={name,code,price:num("n3"),cost:num("n4"),u:g("n6"),bu,f:bu?fc:1,bcode:bu?bcode:"",hx:$("#nh").checked};
-  if(old)Object.assign(old,d);else{const q=num("n5");S.products.push({id:nid(),...d,qty:q,st:{[BR]:q},oq:q,oexp:d.hx?g("nx"):""})}EP=null;save();render()},
- edP(id){const p=prod(id);EP=id;[p.name,p.code,p.price,p.cost,"",p.u||"قطعة",p.bu||"",p.f>1?p.f:"",p.bcode||""].forEach((v,i)=>$("#n"+(i+1)).value=v??"");$("#nh").checked=!!p.hx;scrollTo(0,0)},
+  if(old)Object.assign(old,d);else{const q=num("n5")*(g("n5u")==="b"&&d.bu?d.f:1);S.products.push({id:nid(),...d,qty:q,st:{[BR]:q},oq:q,oexp:d.hx?g("nx"):""})}EP=null;save();render()},
+ edP(id){const p=prod(id);EP=id;[p.name,p.code,p.price,p.cost,"",p.u||"قطعة",p.bu||"",p.f>1?p.f:"",p.bcode||""].forEach((v,i)=>$("#n"+(i+1)).value=v??"");$("#nh").checked=!!p.hx;A.uh();scrollTo(0,0)},
  addU(){const u=g("un");if(u&&!units().includes(u)){units().push(u);save();render()}},
  delU(u){if(S.products.some(p=>p.u===u||p.bu===u))return alert("الوحدة مستخدمة في أصناف");if(confirm("حذف الوحدة؟")){S.units=units().filter(x=>x!==u);save();render()}},
  async tpl(){await xl();const wb=XLSX.utils.book_new();XLSX.utils.book_append_sheet(wb,XLSX.utils.aoa_to_sheet([COLS,["مثال: عصير","6220000000001",10,7,48,"علبة","كرتونة",24,"","نعم","2027-12-31"]]),"الأصناف");XLSX.writeFile(wb,"items.xlsx")},
