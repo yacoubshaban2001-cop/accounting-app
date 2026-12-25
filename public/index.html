@@ -916,6 +916,12 @@ function merge(b,m,t){const out={...t},renum=[];
  return out}
 
 let BASE="",VER=0,BUSY=false,SUB=null;
+/* إشعار لا يوقف الصفحة، حتى تظل الطباعة مسموحة */
+function notice(ren){const d=document.createElement("div");d.className="card";d.style.cssText="position:fixed;bottom:12px;inset-inline:12px;z-index:99;border:2px solid #b7791f";
+ d.append("تغيّر رقم المستند لأن جهازاً آخر استخدمه: "+ren.join("، ")+" ");
+ const add=(t,f)=>{const b=document.createElement("button");b.textContent=t;b.onclick=f;d.append(b," ")};
+ ren.forEach(r=>{const v=S.invoices.find(x=>x.no===r.split(" ← ")[1]);if(v)add("طباعة "+v.no,()=>A.prn(v.id))});
+ add("إغلاق",()=>d.remove());document.body.append(d)}
 const vref=()=>fb.doc(db,"co",CID,"d","ver"),subOk=()=>SUB&&SUB>new Date();
 async function remote(){const q=await fb.getDocsFromServer(fb.collection(db,"co",CID,"d")),d={},ch={};q.forEach(x=>{const[k,i]=x.id.split("~");if(i===undefined)d[k]=x.data().v;else(ch[k]||=[])[+i]=x.data().v});BIG.forEach(k=>d[k]=ch[k]?ch[k].flat():(d[k]||[]));return d}
 const adopt=(t)=>{const s={...base(),...t};s.set={...base().set,...s.set};const keep=S;S=s;fixWh();S=keep;return s};
@@ -932,7 +938,7 @@ async function sync(){if(BUSY||ROLE==="viewer")return;BUSY=true;
    catch(e){const t=await remote(),v=t.ver||0;if(v===VER)throw e;
      const th=adopt(t),m=merge(JSON.parse(BASE),JSON.parse(JSON.stringify(S)),th);VER=v;BASE=JSON.stringify(th);LAST=pack(th);
      if(!m){use(th);render();alert("جهاز آخر عدّل نفس البيانات أو باع نفس الرصيد. آخر عملية لك لم تُحفظ، راجعها وأعد إدخالها.");break}
-     const ren=m.renamed;delete m.renamed;use(m);render();if(ren)alert("تغيّر رقم المستند لأن جهازاً آخر استخدمه: "+ren.join("، ")+"\nأعد طباعته.")}}}
+     const ren=m.renamed;delete m.renamed;use(m);render();if(ren)notice(ren)}}}
  catch(e){alert("تعذّر الحفظ، تأكد من الإنترنت ولا تغلق الصفحة: "+e.message)}
  finally{BUSY=false}}
 const oLdSync=load;load=async()=>{BUSY=true;try{await oLdSync();if(LOCAL)return;VER=S.ver||0;BASE=JSON.stringify(S);
