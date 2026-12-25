@@ -33,15 +33,25 @@ service cloud.firestore {
     }
     match /invites/{e} {
       allow read: if request.auth != null && (request.auth.token.email.lower() == e || owner(resource.data.cid));
-      allow create, update: if owner(request.resource.data.cid);
+      allow create: if owner(request.resource.data.cid);
+      allow update: if owner(resource.data.cid) && owner(request.resource.data.cid);
       allow delete: if owner(resource.data.cid)
         || (request.auth != null && exists(uc(request.auth.uid)) && me().email.lower() == e);
     }
+    // الاشتراك: يُعدَّل من Firebase Console فقط
+    match /subs/{c} { allow read: if member(c); allow write: if false; }
+
     match /co/{cid}/d/{n} {
+      function active() { return exists(/databases/$(database)/documents/subs/$(cid))
+        && request.time < get(/databases/$(database)/documents/subs/$(cid)).data.until; }
+      function verPath() { return /databases/$(database)/documents/co/$(cid)/d/ver; }
+      // كل حفظ لازم يزيد رقم النسخة بواحد في نفس العملية
+      function bumped() { return getAfter(verPath()).data.v == (exists(verPath()) ? get(verPath()).data.v : 0) + 1; }
       allow read: if member(cid);
-      allow write: if member(cid) && me().role != 'viewer' && (n != 'set' || me().role == 'owner')
+      allow create, update: if member(cid) && active() && bumped() && me().role != 'viewer' && (n != 'set' || me().role == 'owner')
         && (me().role in ['owner', 'acct']
-            || (me().role == 'cash' && n.matches('^(invoices|entries|products|seq|log)(~[0-9]+)?$')));
+            || (me().role == 'cash' && n.matches('^(ver|(invoices|entries|products|seq|log)(~[0-9]+)?)$')));
+      allow delete: if member(cid) && active() && bumped() && me().role in ['owner', 'acct'] && n != 'ver';
     }
   }
 }
